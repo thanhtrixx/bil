@@ -1,0 +1,34 @@
+{
+  "name": "bil-monopoly",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev": "pnpm --filter @bil/web dev",
+    "build": "pnpm -r build",
+    "catalog": "node scripts/gen-catalog.ts",
+    "catalog:check": "node scripts/gen-catalog.ts --check",
+    "lint": "biome check --write packages apps scripts",
+    "lint:ci": "biome ci packages apps scripts",
+    "types": "pnpm -r typecheck",
+    "typecheck": "pnpm -r typecheck",
+    "arch": "depcruise packages apps --config .dependency-cruiser.cjs",
+    "dead": "knip",
+    "dup": "jscpd packages apps",
+    "test:engine": "pnpm --filter @bil/engine test",
+    "test:visual": "playwright test",
+    "check": "pnpm run catalog && pnpm run lint && pnpm run types && pnpm run arch && pnpm run dead && pnpm run dup && pnpm run test:engine",
+    "check:ci": "pnpm run catalog:check && pnpm run lint:ci && pnpm run types && pnpm run arch && pnpm run dead && pnpm run dup && pnpm run test:engine",
+    "verify:all": "pnpm run check:ci && pnpm run build && pnpm run test:visual"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.14.0",
+    "dependency-cruiser": "^18.9.1",
+    "jscpd": "^5.4.4",
+    "knip": "^6.58.0",
+    "typescript": "^5.8.2"
+  }
+}

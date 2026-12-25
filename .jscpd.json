@@ -1,0 +1,18 @@
+{
+  "threshold": 0,
+  "minLines": 6,
+  "minTokens": 50,
+  "reporters": ["consoleFull"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/__tests__/**",
+    "**/*.test.ts",
+    "**/*.spec.ts",
+    "**/packages/engine/src/maps/vietnam.ts",
+    "**/packages/engine/src/maps/international.ts",
+    "**/packages/engine/src/maps/cards.ts",
+    "**/packages/ui/src/i18n/translations.ts"
+  ],
+  "gitignore": true
+}

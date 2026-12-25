@@ -1,0 +1,59 @@
+# AGENTS.md — Agent-Native Engineering Contract for BIL (3D Monopoly)
+
+## 1. Environment & Tooling
+- Use **`pnpm`** exclusively (never mix lockfiles).
+- Never edit `SYMBOL_CATALOG.md` manually; regenerate it with `pnpm run catalog`.
+
+## 2. Discovery-First & Reuse Gate (Mandatory Before Writing Code)
+Before writing any new helper, constant, validation schema, domain rule, or UI component:
+1. **Read `SYMBOL_CATALOG.md`** to inspect existing exported functions, types, `*Schema` definitions, and UI primitives (`@bil/shared`, `@bil/engine`, `@bil/ui/primitives`).
+2. If LSP MCP tools are available, use `find_references`, `hover`, and `rename_symbol` instead of broad `grep` scans.
+3. Follow the strict **Reuse Hierarchy**:
+   - **Reuse as-is** if an existing symbol matches the intent (e.g., `COLOR_GROUPS`, `formatMoney`, `downloadJsonFile`, `ColorGroupDot`, `BuildingBadge`, `CashInputGroup`, `PropertyRowItem`).
+   - **Extend parameters/options** (backwards-compatibly) if an existing symbol is >80% aligned.
+   - **Extract** shared pure logic into `@bil/shared` (cross-package contracts/formatters), `@bil/engine` (pure Monopoly domain), or `@bil/ui/primitives` (reusable React UI atoms) whenever two modules need the same logic.
+   - **Create new** only when no existing symbol covers the intent.
+
+## 3. Package Boundaries & Public Surface (Enforced by `dependency-cruiser` & `exports`)
+- `@bil/shared` (`packages/shared`): **100% Pure TypeScript, zero dependencies**. Cross-package contracts (`QualityTier`, `AudioSettings`, `AnimationSpeed`) and shared format/utility helpers (`formatMoney`, `downloadJsonFile`).
+- `@bil/engine` (`packages/engine`): **100% Pure TypeScript + Zod**. No React, no DOM, no Three.js, no `Math.random()`. All randomness uses `rngState` in `GameState`.
+- `@bil/audio` (`packages/audio`): Standalone Web Audio procedural SFX & BGM synthesizer. No React, Three.js, `@bil/scene-3d`, or `@bil/ui`.
+- `@bil/scene-3d` (`packages/scene-3d`): Three.js / R3F 3D board, tokens, dice, instanced buildings, animation director, and debug harness. Cannot import `@bil/ui`.
+- `@bil/ui` (`packages/ui`): Responsive React + Tailwind HUD, native `<dialog>` modals, reusable `primitives/`, and bilingual (`vi`/`en`) copy. Cannot import Three.js or `@bil/scene-3d`.
+- `apps/web`: Composition root wiring `@bil/shared`, `@bil/engine`, `@bil/scene-3d`, `@bil/ui`, and `@bil/audio`.
+- **Public vs. Internal**: Import cross-package APIs **only** from package entry points (`@bil/*`). Never import another package's or sibling module's `_internal/` directory.
+- **Intent-First JSDoc**: Every public exported function, schema, constant, or UI primitive MUST declare explicit types and a concise 1-line JSDoc describing **when to use it and key constraints** (feeds directly into `SYMBOL_CATALOG.md`).
+
+## 4. Standard Feature & Impact-First Refactoring Workflow
+1. **Impact Check**: Before modifying a shared signature, list all callers via LSP or targeted symbol search.
+2. **Schema & Types**: Update `packages/engine/src/types.ts`, `commands.ts`, or `events.ts` (or `packages/shared` for presentation contracts).
+3. **Pure Rule + Tests**: Implement in `packages/engine/src/rules/`, wire into `applyCommand.ts`, and add unit + invariant checks in `packages/engine/src/__tests__/`.
+4. **3D / Audio Reaction**: Handle new `DomainEvent`s in `packages/scene-3d/src/director/` and `packages/audio/src/soundEngine.ts`.
+5. **UI**: Reuse `packages/ui/src/primitives/` and bind legal commands via `getLegalCommandTypes` in `packages/ui`.
+6. **Zero Dead Code**: Immediately delete obsolete helpers, files, and exports after migrating callers.
+
+## 5. Performance & GPU Hygiene Rules
+- **Zero React `setState` in `useFrame`**: Read from Zustand `.getState()` or refs inside `useFrame`.
+- **InstancedMesh**: Keep houses, hotels, ownership markers, and repeating props instanced.
+- **Dispose GPU resources**: Any dynamic `CanvasTexture` or `BufferGeometry` must be disposed on map/language switch and unmount.
+- **Playwright Budget**: `drawCalls <= 90`, `triangles <= 160000`, 0 console/WebGL errors.
+
+## 6. Debug Harness (`window.__BIL_DEBUG__`)
+Available in browser & Playwright tests:
+- `loadScenario(id)` (`overview-vietnam`, `overview-international`, `midgame-hotels`, `auction-active`, `trade-modal`, `bankruptcy-debt`)
+- `setCamera(preset | { pos, target })`
+- `setQuality('low' | 'medium' | 'high')`
+- `setLanguage('vi' | 'en')`
+- `getPerfStats()`
+- `waitForIdle()`
+
+## 7. Verification Gate (Definition of Done)
+A task is **NOT complete** until `pnpm run check` exits with code `0` (and `pnpm run verify:all` passes for UI/3D/build changes):
+- `catalog` / `catalog:check`: `SYMBOL_CATALOG.md` matches the AST.
+- `lint` / `lint:ci`: Zero Biome lint, format, or cognitive complexity (`<= 10`) errors.
+- `types`: Zero `tsc --noEmit` errors across all workspaces.
+- `arch`: Zero `dependency-cruiser` boundary, circular, or `_internal/` violations.
+- `dead`: Zero `knip` unused files, exports, types, or dependencies.
+- `dup`: Zero `jscpd` duplicate-code clones (`threshold: 0`).
+- `test:engine`: All Vitest engine & fuzz determinism tests pass.
+- `verify:all`: Full `check:ci` + production `build` + Playwright visual regression & WebGL budget tests.

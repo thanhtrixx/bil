@@ -1,0 +1,544 @@
+@import "tailwindcss";
+@source "../../../packages/ui/src";
+@source "../../../packages/scene-3d/src";
+
+@theme {
+  --font-display: "Baloo 2", ui-rounded, "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --surface-mahogany: rgba(27, 21, 18, 0.92);
+  --surface-leather: rgba(18, 13, 10, 0.85);
+  --surface-ivory: #fbf5e6;
+  --border-brass: rgba(251, 191, 36, 0.32);
+  --border-brass-strong: rgba(251, 191, 36, 0.62);
+  --border-leather: rgba(245, 158, 11, 0.16);
+  --border-paper: #d6c7a1;
+  --ink-ivory: #fef3c7;
+  --ink-paper: #231b15;
+  --accent-gold: #fbbf24;
+  --accent-emerald: #10b981;
+  --accent-crimson: #dc2626;
+  --shadow-tabletop: 0 20px 52px rgba(8, 5, 3, 0.72), 0 4px 14px rgba(0, 0, 0, 0.45);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring-snappy: cubic-bezier(0.22, 1.28, 0.36, 1);
+  --ease-tabletop: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring: linear(
+      0,
+      0.012,
+      0.048,
+      0.105,
+      0.181,
+      0.271,
+      0.371,
+      0.476,
+      0.581,
+      0.682,
+      0.775,
+      0.858,
+      0.928,
+      0.985,
+      1.028,
+      1.057,
+      1.073,
+      1.078,
+      1.074,
+      1.064,
+      1.05,
+      1.035,
+      1.021,
+      1.008,
+      0.999,
+      0.993,
+      0.99,
+      0.99,
+      0.992,
+      0.995,
+      0.998,
+      1
+    );
+    --ease-spring-snappy: linear(
+      0,
+      0.04,
+      0.145,
+      0.295,
+      0.467,
+      0.638,
+      0.79,
+      0.912,
+      0.998,
+      1.049,
+      1.069,
+      1.065,
+      1.048,
+      1.027,
+      1.009,
+      0.997,
+      0.992,
+      0.993,
+      0.996,
+      1
+    );
+  }
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #16110e;
+  }
+}
+
+/* Modern Web Guidance: top-layer <dialog> scroll containment & animated entry/exit */
+dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: var(--ease-tabletop);
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(10px) scale(0.95);
+  }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(12, 8, 5, 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog[open] {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+    transition-timing-function: var(--ease-spring-snappy);
+
+    @starting-style {
+      transform: translateY(12px) scale(0.94);
+    }
+  }
+}
+
+dialog[open]::backdrop {
+  background-color: rgba(12, 8, 5, 0.72);
+  backdrop-filter: blur(3px);
+
+  @starting-style {
+    background-color: rgba(12, 8, 5, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog,
+  dialog::backdrop {
+    transition-duration: 0.08s;
+  }
+}
+
+/* Accessible native switch control & cross-browser tabletop fallback */
+input[type="checkbox"][switch] {
+  accent-color: var(--accent-emerald);
+  margin: 0;
+  cursor: pointer;
+}
+
+input[type="checkbox"][switch]:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .game-font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  .game-panel {
+    background: linear-gradient(180deg, rgba(39, 30, 24, 0.94) 0%, var(--surface-mahogany) 100%);
+    border: 1px solid var(--border-brass);
+    box-shadow:
+      inset 0 1px 0 rgba(254, 243, 199, 0.14),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+      var(--shadow-tabletop);
+    backdrop-filter: blur(8px);
+  }
+
+  .game-panel-inset {
+    background: var(--surface-leather);
+    border: 1px solid var(--border-leather);
+    box-shadow:
+      inset 0 2px 6px rgba(0, 0, 0, 0.56),
+      inset 0 1px 0 rgba(254, 243, 199, 0.05);
+  }
+
+  .game-deed-paper {
+    color: var(--ink-paper);
+    background-color: var(--surface-ivory);
+    background-image:
+      radial-gradient(ellipse at 20% 0%, rgba(255, 255, 255, 0.65) 0%, transparent 55%),
+      linear-gradient(180deg, #fdf8ec 0%, #f7eed6 52%, #efe1be 100%);
+    border: 1px solid var(--border-paper);
+    box-shadow:
+      0 12px 30px rgba(9, 6, 3, 0.46),
+      inset 0 1px 0 rgba(255, 255, 255, 0.78),
+      inset 0 0 24px rgba(180, 146, 86, 0.14);
+  }
+
+  .game-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    font-family: var(--font-display);
+    font-weight: 700;
+    line-height: 1.15;
+    border-width: 1px;
+    border-bottom-width: 4px;
+    border-style: solid;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 4px 10px rgba(0, 0, 0, 0.36);
+    transition:
+      transform 110ms var(--ease-spring-snappy),
+      border-bottom-width 110ms ease,
+      background-color 140ms ease,
+      filter 140ms ease,
+      box-shadow 140ms ease;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .game-btn:focus-visible {
+    outline: 2px solid var(--accent-gold);
+    outline-offset: 2px;
+  }
+
+  .game-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.48;
+    filter: saturate(0.42);
+  }
+
+  .game-btn:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+
+  .game-btn:active:not(:disabled) {
+    transform: translateY(2px);
+    border-bottom-width: 2px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      0 2px 4px rgba(0, 0, 0, 0.32);
+  }
+
+  .game-btn-gold {
+    background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 65%, #d97706 100%);
+    color: #211506;
+    border-color: #fde68a;
+    border-bottom-color: #92400e;
+  }
+
+  .game-btn-emerald {
+    background: linear-gradient(180deg, #10b981 0%, #059669 65%, #047857 100%);
+    color: #ecfdf5;
+    border-color: #6ee7b7;
+    border-bottom-color: #064e3b;
+    text-shadow: 0 1px 1px rgba(2, 44, 34, 0.5);
+  }
+
+  .game-btn-sky {
+    background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 65%, #0369a1 100%);
+    color: #f0f9ff;
+    border-color: #7dd3fc;
+    border-bottom-color: #0c4a6e;
+    text-shadow: 0 1px 1px rgba(8, 47, 73, 0.48);
+  }
+
+  .game-btn-rose {
+    background: linear-gradient(180deg, #f43f5e 0%, #e11d48 65%, #be123c 100%);
+    color: #fff1f2;
+    border-color: #fda4af;
+    border-bottom-color: #881337;
+    text-shadow: 0 1px 1px rgba(76, 5, 25, 0.48);
+  }
+
+  .game-btn-wood {
+    background: linear-gradient(180deg, #4f3a2e 0%, #38281f 68%, #2a1e17 100%);
+    color: #fef3c7;
+    border-color: rgba(251, 191, 36, 0.34);
+    border-bottom-color: #160e0a;
+  }
+
+  .game-btn-ghost {
+    background: rgba(39, 29, 23, 0.56);
+    color: #fde68a;
+    border-color: rgba(251, 191, 36, 0.22);
+    border-bottom-color: rgba(15, 10, 7, 0.72);
+    box-shadow: inset 0 1px 0 rgba(254, 243, 199, 0.08);
+  }
+
+  .game-btn-ghost:hover:not(:disabled) {
+    background: rgba(66, 48, 36, 0.78);
+    border-color: rgba(251, 191, 36, 0.44);
+  }
+
+  .game-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    border-radius: 9999px;
+    border-width: 1px;
+    border-bottom-width: 4px;
+    border-style: solid;
+    outline: 1.5px dashed rgba(254, 243, 199, 0.42);
+    outline-offset: -4px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 4px 10px rgba(0, 0, 0, 0.4);
+    transition:
+      transform 110ms var(--ease-spring-snappy),
+      border-bottom-width 110ms ease,
+      filter 140ms ease;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .game-chip:focus-visible {
+    box-shadow:
+      0 0 0 2px #16110e,
+      0 0 0 4px var(--accent-gold);
+  }
+
+  .game-chip:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  .game-chip:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+
+  .game-chip:active:not(:disabled) {
+    transform: translateY(2px);
+    border-bottom-width: 2px;
+  }
+
+  .game-stamp {
+    display: inline-block;
+    padding: 0.2rem 0.65rem;
+    border: 3px solid rgba(185, 28, 28, 0.9);
+    border-radius: 0.35rem;
+    background: rgba(254, 242, 242, 0.8);
+    color: rgba(153, 27, 27, 0.95);
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    box-shadow:
+      inset 0 0 0 1px rgba(185, 28, 28, 0.36),
+      0 3px 10px rgba(127, 29, 29, 0.24);
+    transform: rotate(-11deg);
+  }
+
+  .game-switch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    cursor: pointer;
+  }
+
+  .game-switch-track {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 2.75rem;
+    height: 1.5rem;
+    flex-shrink: 0;
+    border-radius: 9999px;
+    border: 1px solid rgba(251, 191, 36, 0.28);
+    background: #1a120d;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6);
+    transition:
+      background-color 180ms ease,
+      border-color 180ms ease;
+  }
+
+  .game-switch-thumb {
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-left: 0.15rem;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, #fef3c7 0%, #d6b97c 100%);
+    box-shadow:
+      0 2px 4px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    transition:
+      transform 200ms var(--ease-spring-snappy),
+      background 180ms ease;
+  }
+
+  .game-switch input[type="checkbox"][switch]:checked + .game-switch-track {
+    background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+    border-color: rgba(110, 231, 183, 0.65);
+  }
+
+  .game-switch input[type="checkbox"][switch]:checked + .game-switch-track .game-switch-thumb {
+    transform: translateX(1.22rem);
+    background: linear-gradient(180deg, #ffffff 0%, #ecfdf5 100%);
+  }
+
+  .game-switch input[type="checkbox"][switch]:focus-visible + .game-switch-track {
+    outline: 2px solid var(--accent-gold);
+    outline-offset: 2px;
+  }
+
+  .animate-fade-slide-down {
+    opacity: 1;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: fadeSlideDown 0.28s var(--ease-spring-snappy) both;
+    }
+  }
+
+  .animate-card-flip-in {
+    opacity: 1;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: cardFlipIn 0.48s var(--ease-spring-snappy) both;
+    }
+  }
+
+  .animate-dice-pulse {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: dicePulse 2.1s ease-in-out infinite;
+    }
+  }
+
+  .animate-float-up-fade {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: floatUpFade 1.25s var(--ease-tabletop) both;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      animation: fadeOnlyOut 0.8s ease-out both;
+    }
+  }
+
+  .animate-turn-ribbon-in {
+    opacity: 1;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: turnRibbonIn 0.36s var(--ease-spring) both;
+    }
+  }
+
+  .animate-stamp-slam {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: stampSlam 0.34s var(--ease-spring-snappy) both;
+    }
+  }
+}
+
+@keyframes fadeSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cardFlipIn {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-68deg) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes dicePulse {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 4px 12px rgba(245, 158, 11, 0.32),
+      0 0 0 0 rgba(251, 191, 36, 0);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      0 4px 18px rgba(251, 191, 36, 0.58),
+      0 0 0 6px rgba(251, 191, 36, 0.18);
+  }
+}
+
+@keyframes floatUpFade {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-30px) scale(1);
+  }
+}
+
+@keyframes fadeOnlyOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes turnRibbonIn {
+  from {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes stampSlam {
+  from {
+    opacity: 0;
+    transform: rotate(-16deg) scale(1.7);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-11deg) scale(1);
+  }
+}
