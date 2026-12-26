@@ -16,6 +16,7 @@ export interface SettingsModalProps {
   autoDeclineBotTrades?: boolean;
   nonBlockingTrades?: boolean;
   showDiceRangePreview?: boolean;
+  passAndPlayGate?: boolean;
   onChangeAudio: (next: AudioSettings) => void;
   onChangeAutoCamera: (enabled: boolean) => void;
   onChangeBotChatter: (enabled: boolean) => void;
@@ -24,6 +25,7 @@ export interface SettingsModalProps {
   onChangeAutoDeclineBotTrades?: (enabled: boolean) => void;
   onChangeNonBlockingTrades?: (enabled: boolean) => void;
   onChangeShowDiceRangePreview?: (enabled: boolean) => void;
+  onChangePassAndPlayGate?: (enabled: boolean) => void;
   onChangeQuality: (q: QualityTier) => void;
   onChangeLanguage: (lang: Language) => void;
   onClose: () => void;
@@ -92,6 +94,7 @@ export function SettingsModal({
   autoDeclineBotTrades = false,
   nonBlockingTrades = false,
   showDiceRangePreview = false,
+  passAndPlayGate = false,
   onChangeAudio,
   onChangeAutoCamera,
   onChangeBotChatter,
@@ -100,6 +103,7 @@ export function SettingsModal({
   onChangeAutoDeclineBotTrades,
   onChangeNonBlockingTrades,
   onChangeShowDiceRangePreview,
+  onChangePassAndPlayGate,
   onChangeQuality,
   onChangeLanguage,
   onClose,
@@ -180,6 +184,15 @@ export function SettingsModal({
               checked={showDiceRangePreview}
               onChange={onChangeShowDiceRangePreview}
               icon={<GameIcon name="dice" className="h-4 w-4 text-amber-300" />}
+            />
+          )}
+          {onChangePassAndPlayGate && (
+            <GameSwitch
+              label={t.settingsPassAndPlayGate}
+              checked={passAndPlayGate}
+              onChange={onChangePassAndPlayGate}
+              testId="settings-pass-play-gate"
+              icon={<GameIcon name="users" className="h-4 w-4 text-amber-300" />}
             />
           )}
         </div>

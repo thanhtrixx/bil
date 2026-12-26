@@ -125,6 +125,14 @@ export function getActivePlayer(state: GameState): PlayerState {
   return player;
 }
 
+/** Return the playerId currently expected to act (trade target, auction bidder, debtor, or active player). */
+export function getActingPlayerId(state: GameState): string | undefined {
+  if (state.pendingTrade) return state.pendingTrade.toPlayerId;
+  if (state.phase === 'AUCTION' && state.auction) return state.auction.currentTurnBidderId;
+  if (state.phase === 'DEBT_RESOLUTION' && state.pendingDebt) return state.pendingDebt.debtorId;
+  return state.players[state.activePlayerIndex]?.id;
+}
+
 export function getNonBankruptPlayers(state: GameState): PlayerState[] {
   return state.players.filter((p) => !p.bankrupt);
 }

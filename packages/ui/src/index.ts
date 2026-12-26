@@ -6,6 +6,7 @@ export { EventBanner, type EventBannerProps } from './components/EventBanner';
 export { HudOverlay, type HudOverlayProps } from './components/HudOverlay';
 export { LobbyScreen } from './components/LobbyScreen';
 export { ModalDialog } from './components/ModalDialog';
+export { OnlineLobbyPanel } from './components/OnlineLobbyPanel';
 export { PlayerPortfolioModal } from './components/PlayerPortfolioModal';
 export { RulesModal } from './components/RulesModal';
 export { SaveLoadModal, type SaveLoadModalProps } from './components/SaveLoadModal';
@@ -39,6 +40,8 @@ export type {
   ActiveCardOverlay,
   BotChatterBubble,
   LogCategory,
+  OnlineHudContext,
+  OnlineLobbyProps,
   SaveSlotId,
   SaveSlotMeta,
   TradePrefill,

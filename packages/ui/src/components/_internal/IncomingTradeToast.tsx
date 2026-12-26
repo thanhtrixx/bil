@@ -3,7 +3,11 @@ import { formatMoney } from '@bil/shared';
 import { useT } from '../../i18n/translations';
 import { GameButton, GameIcon, KeycapHint, TokenIcon } from '../../primitives';
 import type { CommandDispatch } from './propertyActions';
-import { handleIncomingTradeRejectKey, resolveTradeParticipants } from './TradeParts';
+import {
+  handleIncomingTradeRejectKey,
+  RejectNotForSaleButton,
+  resolveTradeParticipants,
+} from './TradeParts';
 import { useNonEditableKeyDown } from './useHudKeyboardShortcuts';
 
 /** Non-blocking floating banner for incoming Bot trade proposals. */
@@ -74,16 +78,12 @@ export function IncomingTradeToast({
           <KeycapHint label="N" />
         </GameButton>
         {hasRequestedTiles && (
-          <GameButton
-            variant="wood"
+          <RejectNotForSaleButton
+            playerId={to.id}
+            label={t.tradeRejectNotForSale}
             size="sm"
-            onClick={() =>
-              onDispatch({ type: 'REJECT_TRADE', playerId: to.id, lockRequestedTiles: true })
-            }
-          >
-            <span>{t.tradeRejectNotForSale}</span>
-            <KeycapHint label="D" />
-          </GameButton>
+            onDispatch={onDispatch}
+          />
         )}
       </div>
     </div>

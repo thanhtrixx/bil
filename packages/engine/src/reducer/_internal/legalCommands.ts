@@ -130,23 +130,28 @@ function getActivePhaseCommands(
   return legal;
 }
 
+function appendConcedeIfAllowed(
+  phase: GameState['phase'],
+  legal: GameCommandType[],
+): GameCommandType[] {
+  if (phase !== 'AUCTION') legal.push('CONCEDE');
+  return legal;
+}
+
 export function getLegalCommandTypes(state: GameState, playerId: string): GameCommandType[] {
   if (state.phase === 'GAME_OVER') return [];
   const player = getPlayer(state, playerId);
   if (!player || player.bankrupt) return [];
 
-  if (state.pendingTrade) {
-    return getPendingTradeCommands(state, playerId);
-  }
-  if (state.phase === 'AUCTION' && state.auction) {
-    return getAuctionCommands(state, player);
-  }
-  if (state.phase === 'DEBT_RESOLUTION' && state.pendingDebt) {
-    return getDebtCommands(state, player);
-  }
+  if (state.pendingTrade) return getPendingTradeCommands(state, playerId);
+  if (state.phase === 'AUCTION' && state.auction) return getAuctionCommands(state, player);
+  if (state.phase === 'DEBT_RESOLUTION' && state.pendingDebt) return getDebtCommands(state, player);
 
   const active = getActivePlayer(state);
-  if (active.id !== playerId) return [];
+  if (active.id !== playerId) return appendConcedeIfAllowed(state.phase, []);
 
-  return getActivePhaseCommands(state, getBoardConfig(state.mapId), active);
+  return appendConcedeIfAllowed(
+    state.phase,
+    getActivePhaseCommands(state, getBoardConfig(state.mapId), active),
+  );
 }

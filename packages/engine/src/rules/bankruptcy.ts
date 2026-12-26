@@ -120,46 +120,49 @@ function transferOrReleaseDebtorProperties(
   return nextProps;
 }
 
+function buildMaxTurnsGameOver(
+  interimState: GameState,
+  nextTurn: number,
+  events: DomainEvent[],
+): BankruptcyResult {
+  const endedState: GameState = {
+    ...interimState,
+    turnNumber: nextTurn,
+    doublesCount: 0,
+    tradeProposedThisTurn: false,
+    phase: 'GAME_OVER',
+  };
+  const winnerId = determineNetWorthWinner(endedState);
+  if (winnerId) events.push({ type: 'GAME_WON', winnerId });
+  return { ok: true, state: { ...endedState, winnerId }, events };
+}
+
 function finalizePostBankruptcyTurn(
   interimState: GameState,
   events: DomainEvent[],
+  preservePhaseIfActiveAlive = false,
 ): BankruptcyResult {
   const remaining = getNonBankruptPlayers(interimState);
   if (remaining.length <= 1) {
     const winnerId = remaining[0]?.id ?? null;
-    if (winnerId) {
-      events.push({ type: 'GAME_WON', winnerId });
-    }
-    return {
-      ok: true,
-      state: { ...interimState, phase: 'GAME_OVER', winnerId },
-      events,
-    };
+    if (winnerId) events.push({ type: 'GAME_WON', winnerId });
+    return { ok: true, state: { ...interimState, phase: 'GAME_OVER', winnerId }, events };
   }
 
   const active = getActivePlayer(interimState);
   if (!active.bankrupt) {
     return {
       ok: true,
-      state: { ...interimState, phase: 'POST_ROLL', doublesCount: 0 },
+      state: preservePhaseIfActiveAlive
+        ? interimState
+        : { ...interimState, phase: 'POST_ROLL', doublesCount: 0 },
       events,
     };
   }
 
   const nextTurn = interimState.turnNumber + 1;
   if (interimState.houseRules.maxTurns !== null && nextTurn > interimState.houseRules.maxTurns) {
-    const endedState: GameState = {
-      ...interimState,
-      turnNumber: nextTurn,
-      doublesCount: 0,
-      tradeProposedThisTurn: false,
-      phase: 'GAME_OVER',
-    };
-    const winnerId = determineNetWorthWinner(endedState);
-    if (winnerId) {
-      events.push({ type: 'GAME_WON', winnerId });
-    }
-    return { ok: true, state: { ...endedState, winnerId }, events };
+    return buildMaxTurnsGameOver(interimState, nextTurn, events);
   }
 
   const nextActiveIdx = findNextNonBankruptPlayerIndex(
@@ -180,27 +183,17 @@ function finalizePostBankruptcyTurn(
   };
 }
 
-export function applyBankruptcy(
+function eliminatePlayerAndTransfer(
   state: GameState,
   board: BoardConfig,
   playerId: string,
+  creditorId: string,
+  preservePhaseIfActiveAlive: boolean,
 ): BankruptcyResult {
-  if (state.phase !== 'DEBT_RESOLUTION' || !state.pendingDebt) {
-    return { ok: false, error: 'Can only declare bankruptcy during debt resolution' };
-  }
-  const debt = state.pendingDebt;
-  if (debt.debtorId !== playerId) {
-    return { ok: false, error: 'Not the debtor' };
-  }
-
   const debtor = getPlayer(state, playerId)!;
   const liquidated = liquidateDebtorBuildings(state, board, playerId);
   const cashPool = Math.max(0, debtor.cash) + liquidated.liquidationCash;
-  const nextProps = transferOrReleaseDebtorProperties(
-    liquidated.properties,
-    playerId,
-    debt.creditorId,
-  );
+  const nextProps = transferOrReleaseDebtorProperties(liquidated.properties, playerId, creditorId);
 
   let nextPlayers = updatePlayer(state.players, playerId, (p) => ({
     ...p,
@@ -209,17 +202,18 @@ export function applyBankruptcy(
     bankrupt: true,
   }));
 
-  if (debt.creditorId !== 'bank') {
-    nextPlayers = updatePlayer(nextPlayers, debt.creditorId, (p) => ({
+  if (creditorId !== 'bank') {
+    nextPlayers = updatePlayer(nextPlayers, creditorId, (p) => ({
       ...p,
       cash: p.cash + cashPool,
       jailFreeCards: p.jailFreeCards + debtor.jailFreeCards,
     }));
   }
 
-  const events: DomainEvent[] = [
-    { type: 'PLAYER_BANKRUPT', playerId, creditorId: debt.creditorId },
-  ];
+  const events: DomainEvent[] = [{ type: 'PLAYER_BANKRUPT', playerId, creditorId }];
+  const clearPendingTrade =
+    state.pendingTrade &&
+    (state.pendingTrade.fromPlayerId === playerId || state.pendingTrade.toPlayerId === playerId);
 
   const interimState: GameState = {
     ...state,
@@ -233,8 +227,46 @@ export function applyBankruptcy(
     ),
     bankHouses: liquidated.bankHouses,
     bankHotels: liquidated.bankHotels,
-    pendingDebt: null,
+    pendingDebt: state.pendingDebt?.debtorId === playerId ? null : state.pendingDebt,
+    pendingTrade: clearPendingTrade ? null : state.pendingTrade,
   };
 
-  return finalizePostBankruptcyTurn(interimState, events);
+  return finalizePostBankruptcyTurn(interimState, events, preservePhaseIfActiveAlive);
+}
+
+export function applyBankruptcy(
+  state: GameState,
+  board: BoardConfig,
+  playerId: string,
+): BankruptcyResult {
+  if (state.phase !== 'DEBT_RESOLUTION' || !state.pendingDebt) {
+    return { ok: false, error: 'Can only declare bankruptcy during debt resolution' };
+  }
+  const debt = state.pendingDebt;
+  if (debt.debtorId !== playerId) {
+    return { ok: false, error: 'Not the debtor' };
+  }
+  return eliminatePlayerAndTransfer(state, board, playerId, debt.creditorId, false);
+}
+
+/** Voluntarily concede the match, releasing properties to bank or settling active debt to creditor. */
+export function applyConcede(
+  state: GameState,
+  board: BoardConfig,
+  playerId: string,
+): BankruptcyResult {
+  if (state.phase === 'GAME_OVER') {
+    return { ok: false, error: 'Game is already over' };
+  }
+  if (state.phase === 'AUCTION') {
+    return { ok: false, error: 'Finish auction before conceding' };
+  }
+  const player = getPlayer(state, playerId);
+  if (!player || player.bankrupt) {
+    return { ok: false, error: 'Player is not active' };
+  }
+  if (state.phase === 'DEBT_RESOLUTION' && state.pendingDebt?.debtorId === playerId) {
+    return applyBankruptcy(state, board, playerId);
+  }
+  return eliminatePlayerAndTransfer(state, board, playerId, 'bank', true);
 }

@@ -3,6 +3,7 @@ import { type MutableRefObject, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useAnimationDirector } from '../director/animationDirector';
 import { TILE_SURFACE_Y } from './boardLayout';
+import { createBeveledBoxGeometry } from './geometryUtils';
 
 const FACE_ROTATIONS: Record<number, [number, number, number]> = {
   1: [0, 0, 0], // +Y
@@ -16,73 +17,193 @@ const FACE_ROTATIONS: Record<number, [number, number, number]> = {
 const PIP_COORDS: Record<number, [number, number][]> = {
   1: [[0.5, 0.5]],
   2: [
-    [0.28, 0.28],
-    [0.72, 0.72],
+    [0.27, 0.27],
+    [0.73, 0.73],
   ],
   3: [
-    [0.28, 0.28],
+    [0.27, 0.27],
     [0.5, 0.5],
-    [0.72, 0.72],
+    [0.73, 0.73],
   ],
   4: [
-    [0.28, 0.28],
-    [0.72, 0.28],
-    [0.28, 0.72],
-    [0.72, 0.72],
+    [0.27, 0.27],
+    [0.73, 0.27],
+    [0.27, 0.73],
+    [0.73, 0.73],
   ],
   5: [
-    [0.28, 0.28],
-    [0.72, 0.28],
+    [0.27, 0.27],
+    [0.73, 0.27],
     [0.5, 0.5],
-    [0.28, 0.72],
-    [0.72, 0.72],
+    [0.27, 0.73],
+    [0.73, 0.73],
   ],
   6: [
-    [0.28, 0.24],
-    [0.72, 0.24],
-    [0.28, 0.5],
-    [0.72, 0.5],
-    [0.28, 0.76],
-    [0.72, 0.76],
+    [0.27, 0.23],
+    [0.73, 0.23],
+    [0.27, 0.5],
+    [0.73, 0.5],
+    [0.27, 0.77],
+    [0.73, 0.77],
   ],
 };
 
-function createDieFaceMaterial(value: number): {
-  material: THREE.MeshStandardMaterial;
-  texture: THREE.CanvasTexture;
-} {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+function drawRecessedPip(
+  aCtx: CanvasRenderingContext2D,
+  bCtx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  isCrimson: boolean,
+): void {
+  // Subtle warm ivory rim highlight on bottom-right edge of cavity
+  aCtx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+  aCtx.beginPath();
+  aCtx.arc(cx + 2, cy + 2, radius + 2.5, 0, Math.PI * 2);
+  aCtx.fill();
 
-  ctx.fillStyle = '#fffbeb';
-  ctx.fillRect(0, 0, size, size);
-
-  ctx.strokeStyle = '#e2d9c0';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, size - 6, size - 6);
-
-  ctx.fillStyle = value === 1 ? '#dc2626' : '#1e293b';
-  const radius = value === 1 ? 14 : 11;
-  for (const [nx, ny] of PIP_COORDS[value] ?? []) {
-    ctx.beginPath();
-    ctx.arc(nx * size, ny * size, radius, 0, Math.PI * 2);
-    ctx.fill();
+  // Soft recessed cavity shadow gradient
+  const grad = aCtx.createRadialGradient(
+    cx + radius * 0.25,
+    cy + radius * 0.25,
+    radius * 0.1,
+    cx,
+    cy,
+    radius,
+  );
+  if (isCrimson) {
+    grad.addColorStop(0, '#ef4444');
+    grad.addColorStop(0.65, '#b91c1c');
+    grad.addColorStop(1, '#7f1d1d');
+  } else {
+    grad.addColorStop(0, '#334155');
+    grad.addColorStop(0.65, '#1e293b');
+    grad.addColorStop(1, '#090d16');
   }
+  aCtx.fillStyle = grad;
+  aCtx.beginPath();
+  aCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+  aCtx.fill();
 
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
+  // Concave bump indentation for studio specular response
+  const bGrad = bCtx.createRadialGradient(cx, cy, 1, cx, cy, radius + 3);
+  bGrad.addColorStop(0, '#202020');
+  bGrad.addColorStop(0.75, '#484848');
+  bGrad.addColorStop(1, '#808080');
+  bCtx.fillStyle = bGrad;
+  bCtx.beginPath();
+  bCtx.arc(cx, cy, radius + 3, 0, Math.PI * 2);
+  bCtx.fill();
+}
 
-  const material = new THREE.MeshStandardMaterial({
-    map: texture,
-    roughness: 0.35,
-    metalness: 0.05,
+function createDiceAtlasMaterial(): {
+  material: THREE.MeshStandardMaterial;
+  textures: THREE.CanvasTexture[];
+} {
+  const cell = 256;
+  const cols = 3;
+  const rows = 2;
+  const width = cell * cols;
+  const height = cell * rows;
+
+  const aCanvas = document.createElement('canvas');
+  aCanvas.width = width;
+  aCanvas.height = height;
+  const aCtx = aCanvas.getContext('2d')!;
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = width;
+  bCanvas.height = height;
+  const bCtx = bCanvas.getContext('2d')!;
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, width, height);
+
+  // BoxGeometry material order: [+X: 3, -X: 4, +Y: 1, -Y: 6, +Z: 2, -Z: 5]
+  const order = [3, 4, 1, 6, 2, 5];
+  order.forEach((value, idx) => {
+    const ox = (idx % cols) * cell;
+    const oy = Math.floor(idx / cols) * cell;
+
+    aCtx.save();
+    aCtx.translate(ox, oy);
+    const bg = aCtx.createRadialGradient(
+      cell * 0.45,
+      cell * 0.42,
+      16,
+      cell * 0.5,
+      cell * 0.5,
+      cell * 0.72,
+    );
+    bg.addColorStop(0, '#fffdf5');
+    bg.addColorStop(0.75, '#f8f0dc');
+    bg.addColorStop(1, '#e8dcc0');
+    aCtx.fillStyle = bg;
+    aCtx.fillRect(0, 0, cell, cell);
+    aCtx.restore();
+
+    bCtx.save();
+    bCtx.translate(ox, oy);
+    aCtx.save();
+    aCtx.translate(ox, oy);
+    const isCrimson = value === 1 || value === 4;
+    const radius = value === 1 ? 30 : 21;
+    for (const [nx, ny] of PIP_COORDS[value] ?? []) {
+      drawRecessedPip(aCtx, bCtx, nx * cell, ny * cell, radius, isCrimson);
+    }
+    aCtx.restore();
+    bCtx.restore();
   });
 
-  return { material, texture };
+  const map = new THREE.CanvasTexture(aCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  map.needsUpdate = true;
+
+  const bumpMap = new THREE.CanvasTexture(bCanvas);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  bumpMap.needsUpdate = true;
+
+  const material = new THREE.MeshStandardMaterial({
+    map,
+    bumpMap,
+    bumpScale: 0.018,
+    roughness: 0.24,
+    metalness: 0.04,
+  });
+
+  return { material, textures: [map, bumpMap] };
+}
+
+function createAtlasBeveledDieGeometry(): THREE.BufferGeometry {
+  const geo = createBeveledBoxGeometry(0.4, 0.4, 0.4, 0.068, 4);
+  const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+  const index = geo.getIndex();
+  const cols = 3;
+  const rows = 2;
+  const pad = 0.008;
+
+  for (const group of geo.groups) {
+    const faceIdx = group.materialIndex ?? 0;
+    const col = faceIdx % cols;
+    const row = Math.floor(faceIdx / cols);
+    const visited = new Set<number>();
+
+    for (let i = group.start; i < group.start + group.count; i++) {
+      const vIdx = index ? index.getX(i) : i;
+      if (visited.has(vIdx)) continue;
+      visited.add(vIdx);
+
+      const u = uv.getX(vIdx);
+      const v = uv.getY(vIdx);
+      const atlasU = (col + pad + u * (1 - pad * 2)) / cols;
+      const atlasV = (rows - 1 - row + pad + v * (1 - pad * 2)) / rows;
+      uv.setXY(vIdx, atlasU, atlasV);
+    }
+  }
+
+  uv.needsUpdate = true;
+  geo.clearGroups();
+  return geo;
 }
 
 const REST_YAW: readonly [number, number] = [0.25, -0.3];
@@ -134,14 +255,16 @@ function applyDieTransform(
 
 function DieMesh({
   index,
-  materials,
+  geometry,
+  material,
   canRoll,
   hoveredDieRef,
   reducedMotionRef,
   onRollDice,
 }: {
   index: 0 | 1;
-  materials: THREE.MeshStandardMaterial[];
+  geometry: THREE.BufferGeometry;
+  material: THREE.MeshStandardMaterial;
   canRoll: boolean;
   hoveredDieRef: MutableRefObject<0 | 1 | null>;
   reducedMotionRef: MutableRefObject<boolean>;
@@ -172,7 +295,9 @@ function DieMesh({
   return (
     <mesh
       ref={ref}
-      material={materials}
+      geometry={geometry}
+      material={material}
+      castShadow
       receiveShadow
       onClick={(e) => {
         e.stopPropagation();
@@ -194,13 +319,11 @@ function DieMesh({
           invalidate();
         }
       }}
-    >
-      <boxGeometry args={[0.4, 0.4, 0.4]} />
-    </mesh>
+    />
   );
 }
 
-/** Interactive pair of 3D dice that animate rolls and invite click-to-roll when active. */
+/** Interactive pair of beveled ivory 3D dice with recessed pips and roll animation. */
 export function DiceRig({
   canRoll = false,
   onRollDice,
@@ -213,15 +336,8 @@ export function DiceRig({
     typeof window !== 'undefined' &&
       Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
   );
-  const { materials, textures } = useMemo(() => {
-    // BoxGeometry material order: [+X: 3, -X: 4, +Y: 1, -Y: 6, +Z: 2, -Z: 5]
-    const order = [3, 4, 1, 6, 2, 5];
-    const created = order.map((v) => createDieFaceMaterial(v));
-    return {
-      materials: created.map((c) => c.material),
-      textures: created.map((c) => c.texture),
-    };
-  }, []);
+  const dieGeo = useMemo(() => createAtlasBeveledDieGeometry(), []);
+  const { material, textures } = useMemo(() => createDiceAtlasMaterial(), []);
 
   useEffect(() => {
     if (!canRoll && hoveredDieRef.current !== null) {
@@ -236,20 +352,20 @@ export function DiceRig({
         hoveredDieRef.current = null;
         document.body.style.cursor = 'auto';
       }
-      for (const m of materials) {
-        m.dispose();
-      }
+      dieGeo.dispose();
+      material.dispose();
       for (const t of textures) {
         t.dispose();
       }
     };
-  }, [materials, textures]);
+  }, [dieGeo, material, textures]);
 
   return (
     <group>
       <DieMesh
         index={0}
-        materials={materials}
+        geometry={dieGeo}
+        material={material}
         canRoll={canRoll}
         hoveredDieRef={hoveredDieRef}
         reducedMotionRef={reducedMotionRef}
@@ -257,7 +373,8 @@ export function DiceRig({
       />
       <DieMesh
         index={1}
-        materials={materials}
+        geometry={dieGeo}
+        material={material}
         canRoll={canRoll}
         hoveredDieRef={hoveredDieRef}
         reducedMotionRef={reducedMotionRef}

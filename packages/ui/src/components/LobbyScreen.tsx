@@ -9,9 +9,18 @@ import {
   type TokenKind,
 } from '@bil/engine';
 import type { QualityTier } from '@bil/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useT } from '../i18n/translations';
 import { GameButton, GameIcon, GameSwitch, TokenIcon } from '../primitives';
+import type { OnlineLobbyProps } from '../types';
+import {
+  cycleNext,
+  MAP_IDS,
+  MAX_TURN_OPTIONS,
+  PLAYER_COLORS,
+  TOKEN_KINDS,
+} from './_internal/lobbyConstants';
+import { OnlineLobbyPanel } from './OnlineLobbyPanel';
 
 interface LobbyPlayerSlotData {
   slotId: string;
@@ -27,6 +36,7 @@ interface LobbyScreenProps {
   quality: QualityTier;
   hasSavedGame: boolean;
   initialMapId?: MapId;
+  online?: OnlineLobbyProps;
   onPreviewMapChange?: (mapId: MapId) => void;
   onUiSound?: (id: 'uiClick' | 'panelOpen') => void;
   onChangeLanguage: (lang: Language) => void;
@@ -87,16 +97,6 @@ const DEFAULT_PLAYERS: LobbyPlayerSlotData[] = [
   },
 ];
 
-const TOKEN_KINDS: readonly TokenKind[] = ['tophat', 'car', 'ship', 'crown', 'rocket', 'gem'];
-const PLAYER_COLORS: readonly string[] = [
-  '#ef4444',
-  '#3b82f6',
-  '#10b981',
-  '#f59e0b',
-  '#8b5cf6',
-  '#ec4899',
-];
-const MAP_IDS: readonly MapId[] = ['vietnam', 'international'];
 const PLAYER_COUNTS: readonly number[] = [2, 3, 4, 5, 6];
 const QUALITY_OPTIONS: ReadonlyArray<{
   id: QualityTier;
@@ -106,17 +106,6 @@ const QUALITY_OPTIONS: ReadonlyArray<{
   { id: 'medium', labelKey: 'qualityMedium' },
   { id: 'high', labelKey: 'qualityHigh' },
 ];
-const MAX_TURN_OPTIONS: ReadonlyArray<{ value: number | null; label: string }> = [
-  { value: null, label: '∞' },
-  { value: 40, label: '40' },
-  { value: 60, label: '60' },
-  { value: 80, label: '80' },
-];
-
-function cycleNext<T>(items: readonly T[], current: T): T {
-  const idx = items.indexOf(current);
-  return items[(idx + 1) % items.length]!;
-}
 
 function segmentPillClass(active: boolean): string {
   return active
@@ -127,14 +116,20 @@ function segmentPillClass(active: boolean): string {
 function LobbyHeader({
   language,
   quality,
+  mode,
+  hasOnline,
   t,
+  onChangeMode,
   onChangeLanguage,
   onChangeQuality,
   onClickSound,
 }: {
   language: Language;
   quality: QualityTier;
+  mode: 'offline' | 'online';
+  hasOnline: boolean;
   t: ReturnType<typeof useT>;
+  onChangeMode: (next: 'offline' | 'online') => void;
   onChangeLanguage: (lang: Language) => void;
   onChangeQuality: (q: QualityTier) => void;
   onClickSound: () => void;
@@ -160,6 +155,29 @@ function LobbyHeader({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        {hasOnline && (
+          <fieldset
+            aria-label={t.modeOnline}
+            className="game-panel-inset inline-flex items-center rounded-xl p-0.5"
+          >
+            {(['offline', 'online'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                data-testid={`lobby-mode-${m}`}
+                aria-pressed={mode === m}
+                onClick={() => {
+                  onChangeMode(m);
+                  onClickSound();
+                }}
+                className={`game-font-display cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${segmentPillClass(mode === m)}`}
+              >
+                {m === 'offline' ? t.modeOffline : t.modeOnline}
+              </button>
+            ))}
+          </fieldset>
+        )}
+
         <fieldset
           aria-label={t.language}
           className="game-panel-inset inline-flex items-center rounded-xl p-0.5"
@@ -436,6 +454,7 @@ export function LobbyScreen({
   quality,
   hasSavedGame,
   initialMapId,
+  online,
   onPreviewMapChange,
   onUiSound,
   onChangeLanguage,
@@ -445,10 +464,20 @@ export function LobbyScreen({
   onOpenSaveLoad,
 }: LobbyScreenProps) {
   const t = useT(language);
+  const [mode, setMode] = useState<'offline' | 'online'>(() =>
+    online && (online.initialRoomCode || online.room) ? 'online' : 'offline',
+  );
   const [mapId, setMapId] = useState<MapId>(initialMapId ?? 'vietnam');
   const [playerCount, setPlayerCount] = useState<number>(4);
   const [slots, setSlots] = useState<LobbyPlayerSlotData[]>(DEFAULT_PLAYERS);
   const [houseRules, setHouseRules] = useState<HouseRulesConfig>(DEFAULT_HOUSE_RULES);
+
+  const onlineRoomMapId = online?.room?.mapId;
+  useEffect(() => {
+    if (mode === 'online' && onlineRoomMapId) {
+      onPreviewMapChange?.(onlineRoomMapId);
+    }
+  }, [mode, onlineRoomMapId, onPreviewMapChange]);
 
   const playClick = () => onUiSound?.('uiClick');
 
@@ -485,101 +514,115 @@ export function LobbyScreen({
         <LobbyHeader
           language={language}
           quality={quality}
+          mode={mode}
+          hasOnline={Boolean(online)}
           t={t}
+          onChangeMode={setMode}
           onChangeLanguage={onChangeLanguage}
           onChangeQuality={onChangeQuality}
           onClickSound={playClick}
         />
 
-        <LobbyMapSection language={language} mapId={mapId} t={t} onSelectMap={handleSelectMap} />
+        {mode === 'online' && online ? (
+          <OnlineLobbyPanel language={language} online={online} onClickSound={playClick} />
+        ) : (
+          <>
+            <LobbyMapSection
+              language={language}
+              mapId={mapId}
+              t={t}
+              onSelectMap={handleSelectMap}
+            />
 
-        <section className="mt-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-amber-300/90 uppercase">
-              <GameIcon name="users" className="h-3.5 w-3.5" />
-              <span>{t.players}</span>
-            </span>
-            <div className="game-panel-inset inline-flex items-center gap-0.5 rounded-xl p-0.5">
-              {PLAYER_COUNTS.map((cnt) => (
-                <button
-                  key={cnt}
-                  type="button"
-                  aria-pressed={playerCount === cnt}
-                  onClick={() => {
-                    setPlayerCount(cnt);
-                    playClick();
-                  }}
-                  className={`game-font-display cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-bold transition ${segmentPillClass(playerCount === cnt)}`}
-                >
-                  {cnt}P
-                </button>
-              ))}
-            </div>
-          </div>
+            <section className="mt-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-amber-300/90 uppercase">
+                  <GameIcon name="users" className="h-3.5 w-3.5" />
+                  <span>{t.players}</span>
+                </span>
+                <div className="game-panel-inset inline-flex items-center gap-0.5 rounded-xl p-0.5">
+                  {PLAYER_COUNTS.map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      aria-pressed={playerCount === cnt}
+                      onClick={() => {
+                        setPlayerCount(cnt);
+                        playClick();
+                      }}
+                      className={`game-font-display cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-bold transition ${segmentPillClass(playerCount === cnt)}`}
+                    >
+                      {cnt}P
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {slots.slice(0, playerCount).map((slot, idx) => (
-              <LobbyPlayerSlot
-                key={slot.slotId}
-                slot={slot}
-                idx={idx}
-                t={t}
-                onPatch={(patch) => patchSlot(idx, patch)}
-                onClickSound={playClick}
-              />
-            ))}
-          </div>
-        </section>
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {slots.slice(0, playerCount).map((slot, idx) => (
+                  <LobbyPlayerSlot
+                    key={slot.slotId}
+                    slot={slot}
+                    idx={idx}
+                    t={t}
+                    onPatch={(patch) => patchSlot(idx, patch)}
+                    onClickSound={playClick}
+                  />
+                ))}
+              </div>
+            </section>
 
-        <LobbyHouseRulesSection
-          houseRules={houseRules}
-          t={t}
-          onChangeRules={setHouseRules}
-          onClickSound={playClick}
-        />
+            <LobbyHouseRulesSection
+              houseRules={houseRules}
+              t={t}
+              onChangeRules={setHouseRules}
+              onClickSound={playClick}
+            />
 
-        <footer className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-amber-400/15 pt-3.5">
-          <div className="flex flex-wrap items-center gap-2">
-            {onOpenSaveLoad && (
+            <footer className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-amber-400/15 pt-3.5">
+              <div className="flex flex-wrap items-center gap-2">
+                {onOpenSaveLoad && (
+                  <GameButton
+                    data-testid="lobby-saveload-btn"
+                    variant="wood"
+                    size="md"
+                    onClick={() => {
+                      onUiSound?.('panelOpen');
+                      onOpenSaveLoad();
+                    }}
+                  >
+                    <GameIcon name="folder" className="h-4 w-4 text-amber-300" />
+                    <span>{t.saveLoadBtn}</span>
+                  </GameButton>
+                )}
+                {hasSavedGame && (
+                  <GameButton
+                    variant="emerald"
+                    size="md"
+                    onClick={() => {
+                      playClick();
+                      onResumeGame();
+                    }}
+                  >
+                    <GameIcon name="check" className="h-4 w-4" />
+                    <span>{t.resumeGame}</span>
+                  </GameButton>
+                )}
+              </div>
+
               <GameButton
-                data-testid="lobby-saveload-btn"
-                variant="wood"
-                size="md"
-                onClick={() => {
-                  onUiSound?.('panelOpen');
-                  onOpenSaveLoad();
-                }}
+                data-testid="start-game-btn"
+                variant="gold"
+                size="lg"
+                pulse
+                onClick={handleStart}
               >
-                <GameIcon name="folder" className="h-4 w-4 text-amber-300" />
-                <span>{t.saveLoadBtn}</span>
+                <GameIcon name="dice" className="h-5 w-5" />
+                <span>{t.startGame}</span>
               </GameButton>
-            )}
-            {hasSavedGame && (
-              <GameButton
-                variant="emerald"
-                size="md"
-                onClick={() => {
-                  playClick();
-                  onResumeGame();
-                }}
-              >
-                <GameIcon name="check" className="h-4 w-4" />
-                <span>{t.resumeGame}</span>
-              </GameButton>
-            )}
-          </div>
-
-          <GameButton
-            data-testid="start-game-btn"
-            variant="gold"
-            size="lg"
-            pulse
-            onClick={handleStart}
-          >
-            <GameIcon name="dice" className="h-5 w-5" />
-            <span>{t.startGame}</span>
-          </GameButton>
-        </footer>
+            </footer>
+          </>
+        )}
       </div>
     </div>
   );

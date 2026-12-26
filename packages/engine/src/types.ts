@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-const LanguageSchema = z.enum(['vi', 'en']);
+/** Zod schema for supported UI/board localization codes. */
+export const LanguageSchema = z.enum(['vi', 'en']);
 /** Supported UI/board localization codes. */
 export type Language = z.infer<typeof LanguageSchema>;
 
@@ -11,7 +12,8 @@ const LocalizedTextSchema = z.object({
 /** Bilingual Vietnamese/English string pair. */
 export type LocalizedText = z.infer<typeof LocalizedTextSchema>;
 
-const MapIdSchema = z.enum(['vietnam', 'international']);
+/** Zod schema for playable Monopoly board edition identifiers. */
+export const MapIdSchema = z.enum(['vietnam', 'international']);
 /** Identifier for playable Monopoly board editions. */
 export type MapId = z.infer<typeof MapIdSchema>;
 
@@ -43,11 +45,13 @@ export const COLOR_GROUP_HEX: Record<ColorGroup, string> = {
   darkBlue: '#1d4ed8',
 };
 
-const TokenKindSchema = z.enum(['tophat', 'car', 'ship', 'crown', 'rocket', 'gem']);
+/** Zod schema for 3D player token mesh identifiers. */
+export const TokenKindSchema = z.enum(['tophat', 'car', 'ship', 'crown', 'rocket', 'gem']);
 /** 3D player token mesh identifier. */
 export type TokenKind = z.infer<typeof TokenKindSchema>;
 
-const BotPersonalitySchema = z.enum(['conservative', 'balanced', 'aggressive']);
+/** Zod schema for AI bot risk/spending personality profiles. */
+export const BotPersonalitySchema = z.enum(['conservative', 'balanced', 'aggressive']);
 /** AI bot risk/spending personality profile. */
 export type BotPersonality = z.infer<typeof BotPersonalitySchema>;
 
@@ -221,7 +225,8 @@ export const TradeOfferSchema = z.object({
 /** Bilateral trade offer proposing cash, properties, and Get Out of Jail Free cards. */
 export type TradeOffer = z.infer<typeof TradeOfferSchema>;
 
-const HouseRulesConfigSchema = z.object({
+/** Zod schema for optional Monopoly house-rule toggles. */
+export const HouseRulesConfigSchema = z.object({
   fastMode: z.boolean(),
   freeParkingJackpot: z.boolean(),
   doubleGoOnExactLand: z.boolean(),

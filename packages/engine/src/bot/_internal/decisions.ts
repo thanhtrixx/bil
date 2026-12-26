@@ -87,15 +87,27 @@ export function chooseAuctionCommand(
   reserve: number,
 ): GameCommand {
   const auction = state.auction!;
-  const minBid = auction.highestBidderId === null ? 10 : auction.highestBid + 10;
+  const board = getBoardConfig(state.mapId);
+  const tile = getTile(board, auction.tileIndex);
+  const tilePrice = isBuyableTile(tile) ? tile.price : 100;
+  const minBid = auction.highestBidderId === null ? 10 : auction.highestBid + 1;
   const maxWilling = Math.min(
     player.cash - Math.floor(reserve * 0.5),
     getStrategicTileValue(state, player.id, auction.tileIndex),
   );
-  if (minBid <= maxWilling && player.cash >= minBid) {
-    return { type: 'PLACE_BID', playerId: player.id, amount: minBid };
+  if (minBid > maxWilling || player.cash < minBid) {
+    return { type: 'PASS_AUCTION', playerId: player.id };
   }
-  return { type: 'PASS_AUCTION', playerId: player.id };
+  let step = 10;
+  if (auction.highestBid < tilePrice * 0.35 && maxWilling >= auction.highestBid + 50) {
+    step = 50;
+  } else if (auction.highestBid < tilePrice * 0.6 && maxWilling >= auction.highestBid + 25) {
+    step = 25;
+  }
+  const targetBid =
+    auction.highestBidderId === null ? Math.max(10, step) : auction.highestBid + step;
+  const clampedBid = Math.max(minBid, Math.min(targetBid, maxWilling, player.cash));
+  return { type: 'PLACE_BID', playerId: player.id, amount: clampedBid };
 }
 
 export function chooseDebtCommand(state: GameState, player: PlayerState): GameCommand {

@@ -126,10 +126,17 @@ function updateCardOverlay(
   ev: DomainEvent,
   state: GameState,
   currentCard: ActiveCardOverlay,
+  localPlayerId: string | null,
 ): ActiveCardOverlay {
   if (ev.type === 'CARD_DRAWN') {
     const player = state.players.find((pl) => pl.id === ev.playerId);
-    return { deck: ev.deck, text: ev.text, playerName: player?.name ?? ev.playerId };
+    const nonBlocking = Boolean(player?.isBot || (localPlayerId && ev.playerId !== localPlayerId));
+    return {
+      deck: ev.deck,
+      text: ev.text,
+      playerName: player?.name ?? ev.playerId,
+      isBot: nonBlocking,
+    };
   }
   return ev.type === 'TURN_ENDED' ? null : currentCard;
 }
@@ -139,6 +146,7 @@ export function deriveEventFeedback(
   state: GameState,
   lang: Language,
   currentCard: ActiveCardOverlay,
+  localPlayerId: string | null = null,
 ): EventFeedback {
   const ctx: BannerContext = { lang, currencySymbol: getBoardConfig(state.mapId).currencySymbol };
   let nextCard: ActiveCardOverlay = currentCard;
@@ -146,7 +154,7 @@ export function deriveEventFeedback(
   let chatter: { playerId: string; mood: BotChatterMood } | null = null;
 
   for (const ev of events) {
-    nextCard = updateCardOverlay(ev, state, nextCard);
+    nextCard = updateCardOverlay(ev, state, nextCard, localPlayerId);
     const handler = BANNER_HANDLERS[ev.type];
     banner = (handler ? handler(ev as never, ctx) : null) ?? banner;
     chatter = getChatterForEvent(ev, state) ?? chatter;

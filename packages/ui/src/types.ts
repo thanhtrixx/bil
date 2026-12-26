@@ -1,4 +1,5 @@
-import type { MapId } from '@bil/engine';
+import type { BotPersonality, HouseRulesConfig, MapId, RoomSnapshot, TokenKind } from '@bil/engine';
+import type { OnlineEmoteId, RoomConnectionStatus } from '@bil/shared';
 
 /** Identifier for the 5 localStorage save slots (autosave + 4 manual slots). */
 export type SaveSlotId = 'autosave' | 'slot-1' | 'slot-2' | 'slot-3' | 'slot-4';
@@ -23,6 +24,7 @@ export type ActiveCardOverlay = {
   deck: 'chance' | 'chest';
   text: { vi: string; en: string };
   playerName: string;
+  isBot?: boolean;
 } | null;
 
 /** Transient HUD event toast payload, or null when hidden. */
@@ -52,3 +54,38 @@ export interface TradePrefill {
 
 /** Category filter tab for ActivityLogDrawer entries. */
 export type LogCategory = 'all' | 'trade' | 'rent' | 'build' | 'auction' | 'movement' | 'other';
+
+/** Live online multiplayer room state and callbacks passed into HudOverlay. */
+export interface OnlineHudContext {
+  roomCode: string;
+  localPlayerId: string;
+  connectionStatus: RoomConnectionStatus;
+  turnDeadlineMs: number | null;
+  timerExtendedThisTurn: boolean;
+  isBotTakeover: boolean;
+  lastEmote?: { playerId: string; emote: OnlineEmoteId; id: number } | null;
+  onExtendTimer?: () => void;
+  onResumeControl?: () => void;
+  onSendEmote?: (emote: OnlineEmoteId) => void;
+}
+
+/** Online multiplayer lobby state and room management callbacks passed into LobbyScreen. */
+export interface OnlineLobbyProps {
+  room: RoomSnapshot | null;
+  localPlayerId: string | null;
+  connectionStatus: RoomConnectionStatus;
+  error?: string | null;
+  initialRoomCode?: string;
+  onCreateRoom: (opts: { name: string; token?: TokenKind; color?: string }) => void;
+  onJoinRoom: (opts: { roomCode: string; name: string; token?: TokenKind; color?: string }) => void;
+  onLeaveRoom: () => void;
+  onUpdateSeat: (patch: { name?: string; token?: TokenKind; color?: string }) => void;
+  onUpdateRoomConfig: (patch: {
+    mapId?: MapId;
+    houseRules?: Partial<HouseRulesConfig>;
+    turnTimerSeconds?: number;
+  }) => void;
+  onAddBot: (personality?: BotPersonality) => void;
+  onRemoveSeat: (playerId: string) => void;
+  onStartMatch: () => void;
+}

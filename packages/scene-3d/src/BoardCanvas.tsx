@@ -1,6 +1,6 @@
 import type { GameState, Language } from '@bil/engine';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { AnimatedEffects } from './board/AnimatedEffects';
 import { BoardMesh } from './board/BoardMesh';
@@ -13,7 +13,7 @@ import { LightingRig } from './board/LightingRig';
 import { PlayerTokens } from './board/PlayerTokens';
 import { useAnimationDirector } from './director/animationDirector';
 import type { PerfStats } from './harness/debugHarness';
-import { QUALITY_PRESETS, type QualityTier } from './quality/qualityConfig';
+import { computeBudgetedMaxDpr, QUALITY_PRESETS, type QualityTier } from './quality/qualityConfig';
 
 function hasActive3dMotion(): boolean {
   const dir = useAnimationDirector.getState();
@@ -66,6 +66,7 @@ function SceneTicker({
   paused,
   attractMode,
   canRollDice,
+  onContextLost,
   onStatsRef,
   requestRenderRef,
 }: {
@@ -82,10 +83,12 @@ function SceneTicker({
   paused: boolean;
   attractMode: boolean;
   canRollDice: boolean;
+  onContextLost: () => void;
   onStatsRef: React.MutableRefObject<() => PerfStats>;
   requestRenderRef?: React.MutableRefObject<() => void>;
 }) {
   const { gl, invalidate } = useThree();
+  const hasRenderedRef = useRef(false);
   const lastStatsRef = useRef<PerfStats>({
     drawCalls: 0,
     triangles: 0,
@@ -94,10 +97,25 @@ function SceneTicker({
   });
 
   useEffect(() => {
+    const dom = gl.domElement;
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      onContextLost();
+    };
+    dom.addEventListener('webglcontextlost', handleContextLost);
+    return () => {
+      dom.removeEventListener('webglcontextlost', handleContextLost);
+    };
+  }, [gl, onContextLost]);
+
+  useEffect(() => {
     gl.shadowMap.autoUpdate = false;
     gl.shadowMap.needsUpdate = true;
 
     onStatsRef.current = () => {
+      if (!hasRenderedRef.current) {
+        return { drawCalls: 0, triangles: 0, geometries: 0, textures: 0 };
+      }
       if (gl.info.render.calls > 0) {
         return {
           drawCalls: gl.info.render.calls,
@@ -115,6 +133,13 @@ function SceneTicker({
         invalidate();
       };
     }
+
+    invalidate();
+
+    return () => {
+      hasRenderedRef.current = false;
+      onStatsRef.current = () => ({ drawCalls: 0, triangles: 0, geometries: 0, textures: 0 });
+    };
   }, [gl, shadows, invalidate, onStatsRef, requestRenderRef]);
 
   // Trigger immediate re-render + shadow refresh on discrete state/UI changes
@@ -199,6 +224,7 @@ function SceneTicker({
   }, [gl, shadows, idleFps, paused, attractMode, invalidate]);
 
   useFrame((_, delta) => {
+    hasRenderedRef.current = true;
     if (gl.info.render.calls > 0) {
       lastStatsRef.current = {
         drawCalls: gl.info.render.calls,
@@ -253,7 +279,30 @@ export function BoardCanvas({
   requestRenderRef,
 }: BoardCanvasProps) {
   const [contextLost, setContextLost] = useState(false);
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
   const preset = QUALITY_PRESETS[quality];
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const canvasKey = `canvas-${preset.antialias}-${preset.shadows}`;
+
+  useLayoutEffect(() => {
+    void canvasKey;
+    statsGetterRef.current = () => ({ drawCalls: 0, triangles: 0, geometries: 0, textures: 0 });
+  }, [canvasKey, statsGetterRef]);
+
+  const budgetedDpr = useMemo<[number, number]>(
+    () => [preset.dpr[0], computeBudgetedMaxDpr(preset, viewport.w, viewport.h)],
+    [preset, viewport.w, viewport.h],
+  );
 
   if (contextLost) {
     return (
@@ -275,23 +324,17 @@ export function BoardCanvas({
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative' }}>
       <Canvas
-        key={`canvas-${preset.antialias}-${preset.shadows}`}
+        key={canvasKey}
         frameloop="demand"
         style={{ width: '100%', height: '100%', display: 'block' }}
-        dpr={preset.dpr}
+        dpr={budgetedDpr}
         shadows={preset.shadows}
-        camera={{ position: CAMERA_PRESETS.overview.pos, fov: 42, near: 0.1, far: 100 }}
+        camera={{ position: CAMERA_PRESETS.overview.pos, fov: 42, near: 0.5, far: 80 }}
         gl={{
           antialias: preset.antialias,
           powerPreference: 'default',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.05,
-        }}
-        onCreated={({ gl }) => {
-          gl.domElement.addEventListener('webglcontextlost', (e) => {
-            e.preventDefault();
-            setContextLost(true);
-          });
+          toneMappingExposure: 0.96,
         }}
       >
         <SceneTicker
@@ -308,10 +351,17 @@ export function BoardCanvas({
           paused={paused}
           attractMode={attractMode}
           canRollDice={canRollDice}
+          onContextLost={() => setContextLost(true)}
           onStatsRef={statsGetterRef}
           requestRenderRef={requestRenderRef}
         />
-        <LightingRig shadows={preset.shadows} shadowMapSize={preset.shadowMapSize} />
+        <LightingRig
+          shadows={preset.shadows}
+          shadowMapSize={preset.shadowMapSize}
+          mapId={gameState.mapId}
+          enableIbl={preset.enableIbl}
+          enableAtmosphere={preset.enableAtmosphere}
+        />
         <BoardMesh
           gameState={gameState}
           language={language}
@@ -333,6 +383,18 @@ export function BoardCanvas({
           attractMode={attractMode}
         />
       </Canvas>
+      {preset.enableAtmosphere && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            background:
+              'radial-gradient(ellipse at 50% 48%, rgba(255, 240, 200, 0.04) 0%, rgba(12, 10, 8, 0) 56%, rgba(8, 6, 4, 0.36) 100%)',
+          }}
+        />
+      )}
     </div>
   );
 }

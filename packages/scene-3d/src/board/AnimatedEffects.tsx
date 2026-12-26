@@ -11,6 +11,7 @@ import {
   updateEffectsFrame,
 } from './_internal/effectsFrame';
 import { getTileTransform, TILE_SURFACE_Y } from './boardLayout';
+import { createMonopolyGlowMaterial } from './glowShaders';
 
 interface AnimatedEffectsProps {
   enabled: boolean;
@@ -54,6 +55,7 @@ function FloatingBadgesLayer() {
   );
 }
 
+/** Renders 3D animated VFX including jail bars, burst rings, gold coin arcs, Monopoly glow flashes, and confetti. */
 export function AnimatedEffects({ enabled, gameState }: AnimatedEffectsProps) {
   const ringRef = useRef<THREE.Mesh>(null);
   const ringMatRef = useRef<THREE.MeshBasicMaterial>(null);
@@ -70,18 +72,20 @@ export function AnimatedEffects({ enabled, gameState }: AnimatedEffectsProps) {
     () => ({
       coin: new THREE.CylinderGeometry(0.11, 0.11, 0.032, 12),
       confetti: new THREE.BoxGeometry(0.08, 0.015, 0.05),
-      monopolyRing: new THREE.RingGeometry(0.46, 0.56, 4),
+      monopolyRing: new THREE.PlaneGeometry(1.05, 1.05),
     }),
     [],
   );
+  const monopolyMat = useMemo(() => createMonopolyGlowMaterial('#fde047'), []);
 
   useEffect(() => {
     return () => {
       geos.coin.dispose();
       geos.confetti.dispose();
       geos.monopolyRing.dispose();
+      monopolyMat.dispose();
     };
-  }, [geos]);
+  }, [geos, monopolyMat]);
 
   const anyInJail = gameState.players.some((p) => !p.bankrupt && p.inJail);
   const jailTile = useMemo(() => getTileTransform(10), []);
@@ -90,6 +94,7 @@ export function AnimatedEffects({ enabled, gameState }: AnimatedEffectsProps) {
   const colorObj = useMemo(() => new THREE.Color(), []);
 
   useFrame(({ clock }) => {
+    monopolyMat.uniforms.uTime!.value = clock.elapsedTime;
     updateEffectsFrame(
       {
         ring: ringRef.current,
@@ -136,8 +141,15 @@ export function AnimatedEffects({ enabled, gameState }: AnimatedEffectsProps) {
         <>
           {/* Burst Ring */}
           <mesh ref={ringRef} visible={false} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[0.35, 0.48, 24]} />
-            <meshBasicMaterial ref={ringMatRef} transparent opacity={0} side={THREE.DoubleSide} />
+            <ringGeometry args={[0.35, 0.48, 28]} />
+            <meshBasicMaterial
+              ref={ringMatRef}
+              transparent
+              opacity={0}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+              side={THREE.DoubleSide}
+            />
           </mesh>
 
           {/* Gold Coin Arcs */}
@@ -146,17 +158,15 @@ export function AnimatedEffects({ enabled, gameState }: AnimatedEffectsProps) {
             args={[geos.coin, undefined, MAX_COINS]}
             frustumCulled={false}
           >
-            <meshStandardMaterial color="#facc15" metalness={0.85} roughness={0.18} />
+            <meshStandardMaterial color="#facc15" metalness={0.88} roughness={0.16} />
           </instancedMesh>
 
-          {/* Monopoly Flash Rings */}
+          {/* Soft-Glow Monopoly Flash Shader Rings */}
           <instancedMesh
             ref={monopolyRef}
-            args={[geos.monopolyRing, undefined, MAX_MONOPOLY_RINGS]}
+            args={[geos.monopolyRing, monopolyMat, MAX_MONOPOLY_RINGS]}
             frustumCulled={false}
-          >
-            <meshBasicMaterial color="#facc15" transparent opacity={0.85} side={THREE.DoubleSide} />
-          </instancedMesh>
+          />
 
           {/* Celebration Confetti */}
           <instancedMesh

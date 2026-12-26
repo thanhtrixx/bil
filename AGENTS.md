@@ -57,3 +57,8 @@ A task is **NOT complete** until `pnpm run check` exits with code `0` (and `pnpm
 - `dup`: Zero `jscpd` duplicate-code clones (`threshold: 0`).
 - `test:engine`: All Vitest engine & fuzz determinism tests pass.
 - `verify:all`: Full `check:ci` + production `build` + Playwright visual regression & WebGL budget tests.
+
+## 8. Cloud ↔ Local Sync (`ssync`)
+Follow [docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL.md) (project ID `bil`) for all Cloud ↔ Local handoffs:
+- Code patches/bundles from Cloud: `ssync apply` (runs `pnpm run check:ci` and auto-commits on pass).
+- Export local commits / clean snapshot to Cloud: `ssync export bil` or `ssync export bil --full`.

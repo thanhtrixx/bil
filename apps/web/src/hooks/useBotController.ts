@@ -1,4 +1,4 @@
-import { chooseBotCommand, type GameState } from '@bil/engine';
+import { chooseBotCommand, type GameState, getActingPlayerId } from '@bil/engine';
 import { useAnimationDirector } from '@bil/scene-3d';
 import type { AnimationSpeed } from '@bil/shared';
 import { useEffect, useState } from 'react';
@@ -9,13 +9,6 @@ const BOT_DELAY_MS: Record<AnimationSpeed, number> = {
   fast: 140,
   normal: 380,
 };
-
-function getActingPlayerId(state: GameState): string | undefined {
-  if (state.pendingTrade) return state.pendingTrade.toPlayerId;
-  if (state.phase === 'AUCTION' && state.auction) return state.auction.currentTurnBidderId;
-  if (state.phase === 'DEBT_RESOLUTION' && state.pendingDebt) return state.pendingDebt.debtorId;
-  return state.players[state.activePlayerIndex]?.id;
-}
 
 function findActiveBotId(state: GameState | null): string | null {
   if (!state || state.phase === 'GAME_OVER') return null;
@@ -34,6 +27,7 @@ function resolveBotEffectiveSpeed(userSpeed: AnimationSpeed, accelerate: boolean
 export function useBotController() {
   const gameState = useGameStore((s) => s.gameState);
   const screen = useGameStore((s) => s.screen);
+  const onlineMode = useGameStore((s) => s.onlineMode);
   const fastForwardBots = useGameStore((s) => s.fastForwardBots);
   const userSpeed = useGameStore((s) => s.userSpeed);
   const dispatchCommand = useGameStore((s) => s.dispatchCommand);
@@ -58,7 +52,7 @@ export function useBotController() {
     };
   }, []);
 
-  const botId = screen === 'playing' ? findActiveBotId(gameState) : null;
+  const botId = !onlineMode && screen === 'playing' ? findActiveBotId(gameState) : null;
   const effectiveSpeed = resolveBotEffectiveSpeed(
     userSpeed,
     Boolean(botId && (fastForwardBots || shiftHeld)),
@@ -71,12 +65,12 @@ export function useBotController() {
   }, [effectiveSpeed]);
 
   useEffect(() => {
-    if (screen !== 'playing' || isAnimating || !gameState || !botId) return;
+    if (onlineMode || screen !== 'playing' || isAnimating || !gameState || !botId) return;
 
     const timer = window.setTimeout(() => {
       dispatchCommand(chooseBotCommand(gameState, botId));
     }, BOT_DELAY_MS[effectiveSpeed]);
 
     return () => window.clearTimeout(timer);
-  }, [gameState, screen, botId, isAnimating, effectiveSpeed, dispatchCommand]);
+  }, [onlineMode, gameState, screen, botId, isAnimating, effectiveSpeed, dispatchCommand]);
 }

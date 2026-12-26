@@ -60,7 +60,7 @@ export function registerBilDebugHarness(callbacks: DebugHostCallbacks): () => vo
       const start = performance.now();
       while (
         (useAnimationDirector.getState().isAnimating || callbacks.getPerfStats().drawCalls === 0) &&
-        performance.now() - start < 4000
+        performance.now() - start < 12_000
       ) {
         callbacks.requestRender?.();
         await new Promise((r) => setTimeout(r, 16));

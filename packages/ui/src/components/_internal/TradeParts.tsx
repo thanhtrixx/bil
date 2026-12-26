@@ -265,10 +265,80 @@ export function handleIncomingTradeRejectKey(
   return false;
 }
 
+function isLocalParticipant(
+  player: PlayerState | undefined,
+  localPlayerId: string | null | undefined,
+): boolean {
+  if (!player || player.isBot) return false;
+  return !localPlayerId || localPlayerId === player.id;
+}
+
+function IncomingTradeWaitingBar({
+  from,
+  to,
+  canCancel,
+  language,
+  onDispatch,
+}: {
+  from: PlayerState | undefined;
+  to: PlayerState | undefined;
+  canCancel: boolean;
+  language: Language;
+  onDispatch: CommandDispatch;
+}) {
+  const t = useT(language);
+  const waitingText = to?.isBot ? t.botThinking : `${t.onlineWaitingForPlayer} ${to?.name ?? ''}`;
+  return (
+    <div className="flex items-center justify-between text-xs text-amber-200/75">
+      <span className="flex items-center gap-1.5">
+        <GameIcon name="sparkle" className="h-3.5 w-3.5 text-amber-300" />
+        {waitingText}
+      </span>
+      {canCancel && from && (
+        <GameButton
+          variant="wood"
+          size="sm"
+          onClick={() => onDispatch({ type: 'CANCEL_TRADE', playerId: from.id })}
+        >
+          {t.cancel}
+        </GameButton>
+      )}
+    </div>
+  );
+}
+
+/** Reusable "Not for sale" rejection button locking requested tiles for trade recipients. */
+export function RejectNotForSaleButton({
+  playerId,
+  label,
+  size = 'md',
+  testId,
+  onDispatch,
+}: {
+  playerId: string;
+  label: string;
+  size?: 'sm' | 'md';
+  testId?: string;
+  onDispatch: CommandDispatch;
+}) {
+  return (
+    <GameButton
+      variant="wood"
+      size={size}
+      data-testid={testId}
+      onClick={() => onDispatch({ type: 'REJECT_TRADE', playerId, lockRequestedTiles: true })}
+    >
+      <span>{label}</span>
+      <KeycapHint label="D" />
+    </GameButton>
+  );
+}
+
 function IncomingTradeActions({
   pending,
   from,
   to,
+  localPlayerId,
   language,
   onCounterOffer,
   onDispatch,
@@ -276,13 +346,15 @@ function IncomingTradeActions({
   pending: TradeOffer;
   from: PlayerState | undefined;
   to: PlayerState | undefined;
+  localPlayerId?: string | null;
   language: Language;
   onCounterOffer?: (prefill: TradePrefill) => void;
   onDispatch: CommandDispatch;
 }) {
   const t = useT(language);
   const hasRequestedTiles = pending.requestTileIndices.length > 0;
-  const canRespond = Boolean(to && !to.isBot);
+  const canRespond = isLocalParticipant(to, localPlayerId);
+  const canCancel = isLocalParticipant(from, localPlayerId);
 
   useNonEditableKeyDown(canRespond, (e) => {
     if (!to) return;
@@ -296,99 +368,86 @@ function IncomingTradeActions({
     }
   });
 
-  if (to && !to.isBot) {
+  if (!canRespond || !to) {
     return (
-      <div className="space-y-2 border-t border-amber-400/15 pt-3">
-        <div className="flex flex-wrap justify-end gap-2">
-          <GameButton
-            variant="rose"
-            size="md"
-            data-testid="trade-reject-btn"
-            onClick={() => onDispatch({ type: 'REJECT_TRADE', playerId: to.id })}
-          >
-            <span>{t.reject}</span>
-            <KeycapHint label="N" />
-          </GameButton>
-          {hasRequestedTiles && (
-            <GameButton
-              variant="wood"
-              size="md"
-              data-testid="trade-reject-lock-btn"
-              onClick={() =>
-                onDispatch({ type: 'REJECT_TRADE', playerId: to.id, lockRequestedTiles: true })
-              }
-            >
-              <span>{t.tradeRejectNotForSale}</span>
-              <KeycapHint label="D" />
-            </GameButton>
-          )}
-          <GameButton
-            variant="gold"
-            size="md"
-            data-testid="trade-counter-btn"
-            onClick={() => {
-              onDispatch({ type: 'REJECT_TRADE', playerId: to.id, reason: 'manual' });
-              onCounterOffer?.(buildCounterOfferPrefill(pending));
-            }}
-          >
-            <GameIcon name="trade" className="h-4 w-4" />
-            <span>{t.tradeCounterOffer}</span>
-            <KeycapHint label="C" />
-          </GameButton>
-          <GameButton
-            variant="emerald"
-            size="md"
-            data-testid="trade-accept-btn"
-            onClick={() => onDispatch({ type: 'ACCEPT_TRADE', playerId: to.id })}
-          >
-            <GameIcon name="check" className="h-4 w-4" />
-            <span>{t.accept}</span>
-            <KeycapHint label="Y" />
-          </GameButton>
-        </div>
-
-        {from?.isBot && (
-          <div className="flex flex-wrap justify-end gap-2 text-[11px]">
-            <GameButton
-              variant="ghost"
-              size="sm"
-              data-testid="trade-mute-5-btn"
-              onClick={() =>
-                onDispatch({ type: 'REJECT_TRADE', playerId: to.id, muteProposerTurns: 5 })
-              }
-            >
-              {t.tradeMuteBot5}
-            </GameButton>
-            <GameButton
-              variant="ghost"
-              size="sm"
-              data-testid="trade-mute-match-btn"
-              onClick={() =>
-                onDispatch({ type: 'REJECT_TRADE', playerId: to.id, muteProposerTurns: 'match' })
-              }
-            >
-              {t.tradeMuteBotMatch}
-            </GameButton>
-          </div>
-        )}
-      </div>
+      <IncomingTradeWaitingBar
+        from={from}
+        to={to}
+        canCancel={canCancel}
+        language={language}
+        onDispatch={onDispatch}
+      />
     );
   }
 
   return (
-    <div className="flex items-center justify-between text-xs text-amber-200/75">
-      <span className="flex items-center gap-1.5">
-        <GameIcon name="sparkle" className="h-3.5 w-3.5 text-amber-300" />
-        {t.botThinking}
-      </span>
-      {from && !from.isBot && (
+    <div className="space-y-2 border-t border-amber-400/15 pt-3">
+      <div className="flex flex-wrap justify-end gap-2">
         <GameButton
-          variant="wood"
-          size="sm"
-          onClick={() => onDispatch({ type: 'CANCEL_TRADE', playerId: from.id })}
+          variant="rose"
+          size="md"
+          data-testid="trade-reject-btn"
+          onClick={() => onDispatch({ type: 'REJECT_TRADE', playerId: to.id })}
         >
-          {t.cancel}
+          <span>{t.reject}</span>
+          <KeycapHint label="N" />
         </GameButton>
+        {hasRequestedTiles && (
+          <RejectNotForSaleButton
+            playerId={to.id}
+            label={t.tradeRejectNotForSale}
+            testId="trade-reject-lock-btn"
+            onDispatch={onDispatch}
+          />
+        )}
+        <GameButton
+          variant="gold"
+          size="md"
+          data-testid="trade-counter-btn"
+          onClick={() => {
+            onDispatch({ type: 'REJECT_TRADE', playerId: to.id, reason: 'manual' });
+            onCounterOffer?.(buildCounterOfferPrefill(pending));
+          }}
+        >
+          <GameIcon name="trade" className="h-4 w-4" />
+          <span>{t.tradeCounterOffer}</span>
+          <KeycapHint label="C" />
+        </GameButton>
+        <GameButton
+          variant="emerald"
+          size="md"
+          data-testid="trade-accept-btn"
+          onClick={() => onDispatch({ type: 'ACCEPT_TRADE', playerId: to.id })}
+        >
+          <GameIcon name="check" className="h-4 w-4" />
+          <span>{t.accept}</span>
+          <KeycapHint label="Y" />
+        </GameButton>
+      </div>
+
+      {from?.isBot && (
+        <div className="flex flex-wrap justify-end gap-2 text-[11px]">
+          <GameButton
+            variant="ghost"
+            size="sm"
+            data-testid="trade-mute-5-btn"
+            onClick={() =>
+              onDispatch({ type: 'REJECT_TRADE', playerId: to.id, muteProposerTurns: 5 })
+            }
+          >
+            {t.tradeMuteBot5}
+          </GameButton>
+          <GameButton
+            variant="ghost"
+            size="sm"
+            data-testid="trade-mute-match-btn"
+            onClick={() =>
+              onDispatch({ type: 'REJECT_TRADE', playerId: to.id, muteProposerTurns: 'match' })
+            }
+          >
+            {t.tradeMuteBotMatch}
+          </GameButton>
+        </div>
       )}
     </div>
   );
@@ -409,6 +468,7 @@ export function IncomingTradeView({
   gameState,
   board,
   language,
+  localPlayerId,
   onCounterOffer,
   onDispatch,
 }: {
@@ -416,12 +476,13 @@ export function IncomingTradeView({
   gameState: GameState;
   board: BoardConfig;
   language: Language;
+  localPlayerId?: string | null;
   onCounterOffer?: (prefill: TradePrefill) => void;
   onDispatch: CommandDispatch;
 }) {
   const t = useT(language);
   const { from, to } = resolveTradeParticipants(gameState, pending);
-  const canRespond = Boolean(to && !to.isBot);
+  const canRespond = Boolean(to && !to.isBot && (!localPlayerId || localPlayerId === to.id));
   const fairness = evaluateTradeFairness(gameState, board, pending);
 
   return (
@@ -483,6 +544,7 @@ export function IncomingTradeView({
         pending={pending}
         from={from}
         to={to}
+        localPlayerId={localPlayerId}
         language={language}
         onCounterOffer={onCounterOffer}
         onDispatch={onDispatch}

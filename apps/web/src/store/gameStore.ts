@@ -1,11 +1,17 @@
 import { soundEngine } from '@bil/audio';
 import {
+  type BotPersonality,
   type DomainEvent,
   type GameCommand,
   type GameSetupConfig,
   type GameState,
+  type HouseRulesConfig,
   type Language,
   LocalGameSession,
+  type MapId,
+  type RoomSnapshot,
+  resolveBotOnlyAuction,
+  type TokenKind,
 } from '@bil/engine';
 import {
   CAMERA_PRESETS,
@@ -20,7 +26,10 @@ import {
   type AnimationSpeed,
   type AudioSettings,
   downloadJsonFile,
+  type OnlineEmoteId,
   type QualityTier,
+  type RoomConnectionStatus,
+  type UserPreferences,
 } from '@bil/shared';
 import {
   type ActiveBanner,
@@ -31,7 +40,9 @@ import {
   UI_COPY,
 } from '@bil/ui';
 import { create } from 'zustand';
+import { RemoteGameSession } from '../net/remoteSession';
 import { type BotChatterMood, deriveEventFeedback } from './_internal/eventFeedback';
+import { loadUserPreferences, saveUserPreferences } from './preferencesManager';
 import {
   deleteSlot,
   exportSlotJson,
@@ -44,6 +55,7 @@ import {
 interface GameStoreState {
   screen: 'lobby' | 'playing';
   gameState: GameState | null;
+  lastGameConfig: GameSetupConfig | null;
   saveSlots: Partial<Record<SaveSlotId, SaveSlotMeta | null>>;
   hasSavedGame: boolean;
   language: Language;
@@ -56,6 +68,7 @@ interface GameStoreState {
   nonBlockingTrades: boolean;
   showDiceRangePreview: boolean;
   userSpeed: AnimationSpeed;
+  passAndPlayGate: boolean;
   undoStack: GameState[];
   selectedTileIndex: number | null;
   recentEvents: DomainEvent[];
@@ -65,11 +78,20 @@ interface GameStoreState {
   activeBanner: ActiveBanner;
   botChatter: BotChatterBubble;
 
+  onlineMode: boolean;
+  onlineRoom: RoomSnapshot | null;
+  onlinePlayerId: string | null;
+  onlineConnectionStatus: RoomConnectionStatus;
+  onlineError: string | null;
+  onlineEmote: { playerId: string; emoteId: OnlineEmoteId } | null;
+
   startGame: (config: GameSetupConfig) => void;
+  rematch: () => void;
   resumeSavedGame: () => void;
   backToLobby: () => void;
   dispatchCommand: (cmd: GameCommand) => { ok: boolean; error?: string };
   dispatchBatch: (cmds: readonly GameCommand[]) => { ok: boolean; error?: string };
+  fastResolveBotAuction: () => void;
   undoLastAction: () => void;
   focusTile: (tileIndex: number) => void;
   setExternalState: (state: GameState) => void;
@@ -83,6 +105,7 @@ interface GameStoreState {
   setAutoEndTurn: (enabled: boolean) => void;
   setNonBlockingTrades: (enabled: boolean) => void;
   setShowDiceRangePreview: (enabled: boolean) => void;
+  setPassAndPlayGate: (enabled: boolean) => void;
   selectTile: (tileIndex: number | null) => void;
   cycleCamera: () => void;
   setCamera: (presetOrSpec: CameraPreset | CameraTargetSpec) => void;
@@ -94,13 +117,37 @@ interface GameStoreState {
   deleteSaveSlot: (slotId: SaveSlotId) => void;
   exportSaveSlot: (slotId: SaveSlotId) => void;
   importGameJson: (jsonText: string) => { ok: boolean; error?: string };
+
+  createOnlineRoom: (opts: { name: string; token?: TokenKind; color?: string }) => Promise<void>;
+  joinOnlineRoom: (opts: {
+    roomCode: string;
+    name: string;
+    token?: TokenKind;
+    color?: string;
+  }) => void;
+  leaveOnlineRoom: () => void;
+  updateOnlineSeat: (patch: { name?: string; token?: TokenKind; color?: string }) => void;
+  updateOnlineConfig: (patch: {
+    mapId?: MapId;
+    houseRules?: Partial<HouseRulesConfig>;
+    turnTimerSeconds?: number;
+  }) => void;
+  addOnlineBot: (personality?: BotPersonality) => void;
+  removeOnlineSeat: (playerId: string) => void;
+  startOnlineGame: () => void;
+  sendOnlineEmote: (emoteId: OnlineEmoteId) => void;
+  extendOnlineTimer: () => void;
+  resumeOnlineControl: () => void;
+  rematchOnline: () => void;
 }
 
 const CAMERA_ORDER: CameraPreset[] = ['overview', 'isometric', 'topDown'];
 let activeSession: LocalGameSession | null = null;
+let remoteSession: RemoteGameSession | null = null;
 let bannerIdSeq = 1;
 let bannerTimer: number | null = null;
 let chatterTimer: number | null = null;
+let emoteTimer: number | null = null;
 
 const UNDOABLE_HUMAN_COMMANDS = new Set<GameCommand['type']>([
   'BUILD_HOUSE',
@@ -146,9 +193,63 @@ function createPlayingTransitionState(): Pick<
   };
 }
 
-/** Root Zustand store wiring LocalGameSession, AnimationDirector, SoundEngine, and localStorage saves. */
+function applyAudioToSoundEngine(audio: AudioSettings): AudioSettings {
+  soundEngine.setSfxVolume(audio.sfxVolume);
+  soundEngine.setBgmVolume(audio.bgmVolume);
+  soundEngine.setSfxMuted(audio.sfxMuted);
+  soundEngine.setBgmMuted(audio.bgmMuted);
+  return soundEngine.getAudioSettings();
+}
+
+function resolveInitialPrefs(): UserPreferences {
+  const saved = loadUserPreferences();
+  const defaults: UserPreferences = {
+    language: 'vi',
+    quality: detectRecommendedQuality(),
+    audio: soundEngine.getAudioSettings(),
+    autoCamera: true,
+    botChatterEnabled: true,
+    fastForwardBots: false,
+    autoEndTurn: false,
+    nonBlockingTrades: false,
+    showDiceRangePreview: false,
+    userSpeed: 'normal',
+    passAndPlayGate: false,
+  };
+  const merged: UserPreferences = {
+    ...defaults,
+    ...saved,
+    audio: applyAudioToSoundEngine(saved.audio ?? defaults.audio),
+  };
+  useAnimationDirector.getState().setSpeed(merged.userSpeed);
+  return merged;
+}
+
+function persistPrefsFromState(s: GameStoreState): void {
+  saveUserPreferences({
+    language: s.language,
+    quality: s.quality,
+    audio: s.audio,
+    autoCamera: s.autoCamera,
+    botChatterEnabled: s.botChatterEnabled,
+    fastForwardBots: s.fastForwardBots,
+    autoEndTurn: s.autoEndTurn,
+    nonBlockingTrades: s.nonBlockingTrades,
+    showDiceRangePreview: s.showDiceRangePreview,
+    userSpeed: s.userSpeed,
+    passAndPlayGate: s.passAndPlayGate,
+  });
+}
+
+function clearFeedbackTimers(): void {
+  if (bannerTimer) window.clearTimeout(bannerTimer);
+  if (chatterTimer) window.clearTimeout(chatterTimer);
+}
+
+/** Root Zustand store wiring LocalGameSession, RemoteGameSession, AnimationDirector, SoundEngine, and saves. */
 export const useGameStore = create<GameStoreState>((set, get) => {
   const initialSlots = listSaveSlots();
+  const initialPrefs = resolveInitialPrefs();
 
   const triggerBanner = (
     kind: NonNullable<ActiveBanner>['kind'],
@@ -177,21 +278,129 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     }, 2600);
   };
 
+  const processEventsAndFeedback = (events: readonly DomainEvent[], nextState: GameState) => {
+    useAnimationDirector.getState().enqueueEvents(events, nextState);
+    soundEngine.playForEvents(events);
+    const nextEvents = [...get().recentEvents, ...events].slice(-300);
+    const lang = get().language;
+    const localOnlineId = get().onlineMode ? get().onlinePlayerId : null;
+    const feedback = deriveEventFeedback(events, nextState, lang, get().activeCard, localOnlineId);
+    if (feedback.banner) {
+      triggerBanner(feedback.banner.kind, feedback.banner.text, feedback.banner.tone);
+    }
+    if (feedback.chatter) {
+      triggerChatter(feedback.chatter.playerId, feedback.chatter.mood, lang);
+    }
+    return { nextEvents, nextCard: feedback.nextCard };
+  };
+
+  const syncOnlineRoomState = (room: RoomSnapshot, extra?: Partial<GameStoreState>) => {
+    if (room.status === 'playing' && room.gameState) {
+      if (get().screen !== 'playing') {
+        useAnimationDirector.getState().syncImmediate(room.gameState);
+        soundEngine.startBgm();
+        set({
+          ...createPlayingTransitionState(),
+          gameState: room.gameState,
+          recentEvents: [],
+          undoStack: [],
+          onlineRoom: room,
+          ...extra,
+        });
+        return;
+      }
+      set({ onlineRoom: room, gameState: room.gameState, ...extra });
+      return;
+    }
+    if (room.status === 'lobby' && get().screen === 'playing') {
+      set({
+        screen: 'lobby',
+        gameState: null,
+        selectedTileIndex: null,
+        activeCard: null,
+        activeBanner: null,
+        botChatter: null,
+        onlineRoom: room,
+        ...extra,
+      });
+      return;
+    }
+    set({ onlineRoom: room, ...extra });
+  };
+
+  const ensureRemoteSession = (): RemoteGameSession => {
+    if (remoteSession) return remoteSession;
+    remoteSession = new RemoteGameSession({
+      onStatusChange: (status) => set({ onlineConnectionStatus: status }),
+      onWelcome: (msg) => {
+        syncOnlineRoomState(msg.room, {
+          onlineMode: true,
+          onlinePlayerId: msg.playerId,
+          onlineError: null,
+        });
+      },
+      onRoomSync: (room) => syncOnlineRoomState(room),
+      onEventsBroadcast: (msg) => {
+        const events = msg.events as DomainEvent[];
+        const { nextEvents, nextCard } = processEventsAndFeedback(events, msg.gameState);
+        const curRoom = get().onlineRoom;
+        const nextRoom: RoomSnapshot | null = curRoom
+          ? {
+              ...curRoom,
+              gameState: msg.gameState,
+              turnDeadlineMs: msg.turnDeadlineMs,
+              timerExtendedThisTurn: msg.timerExtendedThisTurn,
+              version: msg.version,
+              status: msg.gameState.phase === 'GAME_OVER' ? 'finished' : curRoom.status,
+            }
+          : null;
+        set({
+          gameState: msg.gameState,
+          recentEvents: nextEvents,
+          activeCard: nextCard,
+          onlineRoom: nextRoom,
+        });
+      },
+      onEmote: (msg) => {
+        if (emoteTimer) window.clearTimeout(emoteTimer);
+        set({ onlineEmote: { playerId: msg.playerId, emoteId: msg.emoteId } });
+        emoteTimer = window.setTimeout(() => {
+          set({ onlineEmote: null });
+        }, 2600);
+      },
+      onCommandRejected: (msg) => {
+        set({ onlineError: msg.error });
+        if (get().screen === 'playing') {
+          triggerBanner('jail', msg.error, 'rose');
+        }
+      },
+      onError: (message, code) => {
+        if (code === 'REMOVED_FROM_ROOM') {
+          get().leaveOnlineRoom();
+          set({ onlineError: message });
+          return;
+        }
+        set({ onlineError: message });
+        if (get().screen === 'playing') {
+          triggerBanner('jail', message, 'rose');
+        }
+      },
+    });
+    return remoteSession;
+  };
+
+  const updatePref = (patch: Partial<GameStoreState>) => {
+    set(patch);
+    persistPrefsFromState(get());
+  };
+
   return {
     screen: 'lobby',
     gameState: null,
+    lastGameConfig: null,
     saveSlots: initialSlots,
     hasSavedGame: hasAnySave(initialSlots),
-    language: 'vi',
-    quality: detectRecommendedQuality(),
-    audio: soundEngine.getAudioSettings(),
-    autoCamera: true,
-    botChatterEnabled: true,
-    fastForwardBots: false,
-    autoEndTurn: false,
-    nonBlockingTrades: false,
-    showDiceRangePreview: false,
-    userSpeed: 'normal',
+    ...initialPrefs,
     undoStack: [],
     selectedTileIndex: null,
     recentEvents: [],
@@ -200,6 +409,13 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     activeCard: null,
     activeBanner: null,
     botChatter: null,
+
+    onlineMode: false,
+    onlineRoom: null,
+    onlinePlayerId: null,
+    onlineConnectionStatus: 'disconnected',
+    onlineError: null,
+    onlineEmote: null,
 
     startGame: (config) => {
       activeSession = new LocalGameSession(config);
@@ -211,6 +427,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       set({
         ...createPlayingTransitionState(),
         gameState: state,
+        lastGameConfig: config,
         saveSlots: slots,
         hasSavedGame: hasAnySave(slots),
         recentEvents: nextEvents,
@@ -218,11 +435,21 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       });
     },
 
+    rematch: () => {
+      const cfg = get().lastGameConfig;
+      if (!cfg) return;
+      get().startGame({ ...cfg, seed: Date.now() & 0x7fffffff });
+    },
+
     resumeSavedGame: () => {
       get().loadGameFromSlot('autosave');
     },
 
     backToLobby: () => {
+      if (get().onlineMode) {
+        get().leaveOnlineRoom();
+        return;
+      }
       const slots = listSaveSlots();
       set({
         screen: 'lobby',
@@ -236,6 +463,11 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     dispatchCommand: (cmd) => {
+      if (get().onlineMode) {
+        ensureRemoteSession().send({ type: 'DISPATCH_COMMAND', command: cmd });
+        return { ok: true };
+      }
+
       const cur = get().gameState;
       if (!cur) return { ok: false, error: 'No active game' };
       const session = activeSession?.getState() === cur ? activeSession : new LocalGameSession(cur);
@@ -244,20 +476,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       const res = session.dispatch(cmd);
       if (!res.ok) return { ok: false, error: res.error };
 
-      useAnimationDirector.getState().enqueueEvents(res.events, res.state);
-      soundEngine.playForEvents(res.events);
-      const nextEvents = [...get().recentEvents, ...res.events].slice(-300);
+      const { nextEvents, nextCard } = processEventsAndFeedback(res.events, res.state);
       const slots = saveToSlot('autosave', res.state, undefined, nextEvents);
-
-      const lang = get().language;
-      const feedback = deriveEventFeedback(res.events, res.state, lang, get().activeCard);
-      if (feedback.banner) {
-        triggerBanner(feedback.banner.kind, feedback.banner.text, feedback.banner.tone);
-      }
-      if (feedback.chatter) {
-        triggerChatter(feedback.chatter.playerId, feedback.chatter.mood, lang);
-      }
-
       const nextUndoStack = computeNextUndoStack(cur, cmd, get().undoStack);
 
       set({
@@ -265,7 +485,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         saveSlots: slots,
         hasSavedGame: hasAnySave(slots),
         recentEvents: nextEvents,
-        activeCard: feedback.nextCard,
+        activeCard: nextCard,
         undoStack: nextUndoStack,
       });
       return { ok: true };
@@ -293,6 +513,15 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       return { ok: true };
     },
 
+    fastResolveBotAuction: () => {
+      const cur = get().gameState;
+      if (!cur) return;
+      const res = resolveBotOnlyAuction(cur);
+      if (res.commands.length > 0) {
+        get().dispatchBatch(res.commands);
+      }
+    },
+
     undoLastAction: () => {
       const stack = get().undoStack;
       if (stack.length === 0) return;
@@ -318,8 +547,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     setExternalState: (state) => {
-      if (bannerTimer) window.clearTimeout(bannerTimer);
-      if (chatterTimer) window.clearTimeout(chatterTimer);
+      clearFeedbackTimers();
       activeSession = new LocalGameSession(state);
       useAnimationDirector.getState().syncImmediate(state);
       set({
@@ -329,32 +557,29 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       });
     },
 
-    setLanguage: (lang) => set({ language: lang }),
-    setQuality: (quality) => set({ quality }),
+    setLanguage: (language) => updatePref({ language }),
+    setQuality: (quality) => updatePref({ quality }),
 
     setAudio: (next) => {
-      soundEngine.setSfxVolume(next.sfxVolume);
-      soundEngine.setBgmVolume(next.bgmVolume);
-      soundEngine.setSfxMuted(next.sfxMuted);
-      soundEngine.setBgmMuted(next.bgmMuted);
-      if (!next.bgmMuted && get().screen === 'playing') {
+      const audio = applyAudioToSoundEngine(next);
+      if (!audio.bgmMuted && get().screen === 'playing') {
         soundEngine.startBgm();
       }
-      set({ audio: soundEngine.getAudioSettings() });
+      updatePref({ audio });
     },
 
     toggleMute: () => {
-      const nextMuted = !soundEngine.isMuted();
-      soundEngine.setMuted(nextMuted);
-      set({ audio: soundEngine.getAudioSettings() });
+      soundEngine.setMuted(!soundEngine.isMuted());
+      updatePref({ audio: soundEngine.getAudioSettings() });
     },
 
-    setAutoCamera: (autoCamera) => set({ autoCamera }),
-    setBotChatterEnabled: (botChatterEnabled) => set({ botChatterEnabled }),
-    setFastForwardBots: (fastForwardBots) => set({ fastForwardBots }),
-    setAutoEndTurn: (autoEndTurn) => set({ autoEndTurn }),
-    setNonBlockingTrades: (nonBlockingTrades) => set({ nonBlockingTrades }),
-    setShowDiceRangePreview: (showDiceRangePreview) => set({ showDiceRangePreview }),
+    setAutoCamera: (autoCamera) => updatePref({ autoCamera }),
+    setBotChatterEnabled: (botChatterEnabled) => updatePref({ botChatterEnabled }),
+    setFastForwardBots: (fastForwardBots) => updatePref({ fastForwardBots }),
+    setAutoEndTurn: (autoEndTurn) => updatePref({ autoEndTurn }),
+    setNonBlockingTrades: (nonBlockingTrades) => updatePref({ nonBlockingTrades }),
+    setShowDiceRangePreview: (showDiceRangePreview) => updatePref({ showDiceRangePreview }),
+    setPassAndPlayGate: (passAndPlayGate) => updatePref({ passAndPlayGate }),
     selectTile: (selectedTileIndex) => set({ selectedTileIndex }),
 
     cycleCamera: () => {
@@ -375,7 +600,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       const cur = get().userSpeed;
       const next = ANIMATION_SPEEDS[(ANIMATION_SPEEDS.indexOf(cur) + 1) % ANIMATION_SPEEDS.length]!;
       useAnimationDirector.getState().setSpeed(next);
-      set({ userSpeed: next });
+      updatePref({ userSpeed: next });
     },
 
     dismissCard: () => set({ activeCard: null }),
@@ -433,6 +658,89 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         recentEvents: [],
       });
       return { ok: true };
+    },
+
+    createOnlineRoom: async (opts) => {
+      const session = ensureRemoteSession();
+      set({ onlineError: null, onlineConnectionStatus: 'connecting' });
+      try {
+        const created = await session.createRoom(opts);
+        session.connect(created.roomCode, {
+          name: opts.name,
+          token: opts.token,
+          color: opts.color,
+          seatToken: created.seatToken,
+        });
+      } catch (err) {
+        set({
+          onlineError: err instanceof Error ? err.message : 'Failed to create room',
+          onlineConnectionStatus: 'disconnected',
+        });
+      }
+    },
+
+    joinOnlineRoom: (opts) => {
+      const session = ensureRemoteSession();
+      set({ onlineError: null, onlineConnectionStatus: 'connecting' });
+      session.connect(opts.roomCode.trim().toUpperCase(), {
+        name: opts.name,
+        token: opts.token,
+        color: opts.color,
+      });
+    },
+
+    leaveOnlineRoom: () => {
+      remoteSession?.disconnect();
+      if (emoteTimer) window.clearTimeout(emoteTimer);
+      set({
+        screen: 'lobby',
+        gameState: null,
+        onlineMode: false,
+        onlineRoom: null,
+        onlinePlayerId: null,
+        onlineConnectionStatus: 'disconnected',
+        onlineError: null,
+        onlineEmote: null,
+        activeCard: null,
+        activeBanner: null,
+        botChatter: null,
+      });
+    },
+
+    updateOnlineSeat: (patch) => {
+      ensureRemoteSession().send({ type: 'UPDATE_SEAT', ...patch });
+    },
+
+    updateOnlineConfig: (patch) => {
+      ensureRemoteSession().send({ type: 'UPDATE_ROOM_CONFIG', ...patch });
+    },
+
+    addOnlineBot: (personality) => {
+      ensureRemoteSession().send({ type: 'ADD_BOT', personality });
+    },
+
+    removeOnlineSeat: (playerId) => {
+      ensureRemoteSession().send({ type: 'REMOVE_SEAT', playerId });
+    },
+
+    startOnlineGame: () => {
+      ensureRemoteSession().send({ type: 'START_GAME' });
+    },
+
+    sendOnlineEmote: (emoteId) => {
+      ensureRemoteSession().send({ type: 'SEND_EMOTE', emoteId });
+    },
+
+    extendOnlineTimer: () => {
+      ensureRemoteSession().send({ type: 'EXTEND_TURN_TIMER' });
+    },
+
+    resumeOnlineControl: () => {
+      ensureRemoteSession().send({ type: 'RESUME_CONTROL' });
+    },
+
+    rematchOnline: () => {
+      ensureRemoteSession().send({ type: 'REMATCH' });
     },
   };
 });

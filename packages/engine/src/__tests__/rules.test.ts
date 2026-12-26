@@ -3,6 +3,7 @@ import {
   analyzeDebtLiquidation,
   applyCommand,
   assertGameInvariants,
+  ClientWsMessageSchema,
   type ColorGroup,
   calculateNetWorth,
   calculateRent,
@@ -12,18 +13,24 @@ import {
   evaluateTradeFairness,
   type GameSetupConfig,
   type GameState,
+  GameStateSchema,
+  getActingPlayerId,
   getBoardConfig,
   getDiceRangePreview,
   getLegalCommandTypes,
   getUpcomingRentRisk,
   hasMonopoly,
+  isBotOnlyAuction,
   LocalGameSession,
   movePlayerBySteps,
   movePlayerToTile,
   planBuildGroupRound,
   planSellGroupRound,
   planUnmortgageAll,
+  redactStateForClient,
+  resolveBotOnlyAuction,
   resolveTileLanding,
+  ServerWsMessageSchema,
   type TradeOffer,
 } from '../index';
 
@@ -985,5 +992,121 @@ describe('Monopoly Engine Rules', () => {
     const risk = getUpcomingRentRisk(s, board, 'p1');
     expect(risk.maxRent).toBe(200);
     expect(risk.worstTileIndex).toBe(4);
+  });
+
+  it('supports CONCEDE for active, non-active, debt-resolution, and last-player GAME_OVER', () => {
+    const { state } = createInitialState(makeSetup('vietnam', 3));
+    const sWithProps: GameState = {
+      ...state,
+      phase: 'PRE_ROLL',
+      properties: {
+        '1': { ownerId: 'p2', houses: 1, mortgaged: false },
+        '3': { ownerId: 'p2', houses: 1, mortgaged: false },
+      },
+      bankHouses: state.bankHouses - 2,
+    };
+
+    // Non-active player p2 concedes while p1 is PRE_ROLL: preserves p1's turn & phase
+    const r1 = applyCommand(sWithProps, { type: 'CONCEDE', playerId: 'p2' });
+    expect(r1.ok).toBe(true);
+    if (!r1.ok) return;
+    expect(r1.state.phase).toBe('PRE_ROLL');
+    expect(r1.state.activePlayerIndex).toBe(0);
+    expect(r1.state.players[1]!.bankrupt).toBe(true);
+    expect(r1.state.properties['1']).toBeUndefined();
+    expect(r1.state.bankHouses).toBe(state.bankHouses);
+    assertGameInvariants(r1.state);
+
+    // Remaining active player p1 concedes -> p3 wins GAME_OVER
+    const r2 = applyCommand(r1.state, { type: 'CONCEDE', playerId: 'p1' });
+    expect(r2.ok).toBe(true);
+    if (!r2.ok) return;
+    expect(r2.state.phase).toBe('GAME_OVER');
+    expect(r2.state.winnerId).toBe('p3');
+    assertGameInvariants(r2.state);
+
+    // Concede during DEBT_RESOLUTION credits creditor
+    const debtState: GameState = {
+      ...state,
+      phase: 'DEBT_RESOLUTION',
+      pendingDebt: { debtorId: 'p1', creditorId: 'p3', amount: 2000, reason: 'Rent' },
+      properties: { '6': { ownerId: 'p1', houses: 0, mortgaged: false } },
+    };
+    const rDebt = applyCommand(debtState, { type: 'CONCEDE', playerId: 'p1' });
+    expect(rDebt.ok).toBe(true);
+    if (!rDebt.ok) return;
+    expect(rDebt.state.properties['6']?.ownerId).toBe('p3');
+    assertGameInvariants(rDebt.state);
+  });
+
+  it('resolves getActingPlayerId, bot-only auctions, redaction, and WS schemas', () => {
+    const { state } = createInitialState({
+      mapId: 'vietnam',
+      seed: 99,
+      players: [
+        { id: 'p1', name: 'Human', isBot: false, token: 'tophat', color: '#ef4444' },
+        {
+          id: 'p2',
+          name: 'Bot A',
+          isBot: true,
+          personality: 'aggressive',
+          token: 'car',
+          color: '#3b82f6',
+        },
+        {
+          id: 'p3',
+          name: 'Bot B',
+          isBot: true,
+          personality: 'balanced',
+          token: 'ship',
+          color: '#10b981',
+        },
+      ],
+    });
+    expect(getActingPlayerId(state)).toBe('p1');
+
+    // Start auction on tile 39, human p1 passes -> bot-only auction -> fast-resolve
+    const buyState: GameState = {
+      ...state,
+      phase: 'AWAITING_BUY_DECISION',
+      players: state.players.map((p, i) => (i === 0 ? { ...p, position: 39 } : p)),
+    };
+    const declined = applyCommand(buyState, { type: 'DECLINE_PROPERTY', playerId: 'p1' });
+    expect(declined.ok).toBe(true);
+    if (!declined.ok) return;
+    expect(isBotOnlyAuction(declined.state)).toBe(false);
+
+    const passed = applyCommand(declined.state, { type: 'PASS_AUCTION', playerId: 'p1' });
+    expect(passed.ok).toBe(true);
+    if (!passed.ok) return;
+    expect(getActingPlayerId(passed.state)).toBe('p2');
+    expect(isBotOnlyAuction(passed.state)).toBe(true);
+
+    const resolved = resolveBotOnlyAuction(passed.state);
+    expect(resolved.commands.length).toBeGreaterThan(0);
+    expect(resolved.state.phase).not.toBe('AUCTION');
+    assertGameInvariants(resolved.state);
+
+    // Redact RNG & decks for client
+    const redacted = redactStateForClient(resolved.state);
+    expect(redacted.seed).toBe(0);
+    expect(redacted.rngState).toBe(0);
+    expect(redacted.chanceDeck).toEqual([]);
+    expect(redacted.chestDeck).toEqual([]);
+    expect(() => GameStateSchema.parse(redacted)).not.toThrow();
+
+    // WS schema roundtrip
+    const clientMsg = ClientWsMessageSchema.parse({
+      type: 'DISPATCH_COMMAND',
+      command: { type: 'ROLL_DICE', playerId: 'p1' },
+      clientSeq: 1,
+    });
+    expect(clientMsg.type).toBe('DISPATCH_COMMAND');
+    const serverMsg = ServerWsMessageSchema.parse({
+      type: 'EMOTE_BROADCAST',
+      playerId: 'p1',
+      emoteId: 'gg',
+    });
+    expect(serverMsg.type).toBe('EMOTE_BROADCAST');
   });
 });

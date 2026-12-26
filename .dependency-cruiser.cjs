@@ -66,6 +66,15 @@ module.exports = {
         path: '^(packages/ui|apps/)',
       },
     },
+    {
+      name: 'worker-no-presentation',
+      comment: '@bil/worker must not import presentation packages (ui, scene-3d, audio, react, three).',
+      severity: 'error',
+      from: { path: '^apps/worker/' },
+      to: {
+        path: '^(packages/(audio|scene-3d|ui)|apps/web|node_modules/(react|react-dom|three|@react-three))',
+      },
+    },
   ],
   options: {
     doNotFollow: { path: 'node_modules' },

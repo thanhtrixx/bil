@@ -159,6 +159,7 @@ export function HudGameOverModal({
   language,
   onViewBoard,
   onPlayAgain,
+  onRematch,
 }: {
   open: boolean;
   gameState: GameState;
@@ -166,6 +167,7 @@ export function HudGameOverModal({
   language: Language;
   onViewBoard: () => void;
   onPlayAgain: () => void;
+  onRematch?: () => void;
 }) {
   const t = useT(language);
   const winner = gameState.winnerId
@@ -281,7 +283,13 @@ export function HudGameOverModal({
             <GameIcon name="map" className="h-4 w-4" />
             <span>{t.viewBoard}</span>
           </GameButton>
-          <GameButton variant="gold" size="md" onClick={onPlayAgain}>
+          {onRematch && (
+            <GameButton variant="gold" size="md" data-testid="rematch-btn" onClick={onRematch}>
+              <GameIcon name="dice" className="h-4 w-4" />
+              <span>{t.quickRematchBtn}</span>
+            </GameButton>
+          )}
+          <GameButton variant={onRematch ? 'wood' : 'gold'} size="md" onClick={onPlayAgain}>
             <GameIcon name="trophy" className="h-4 w-4" />
             <span>{t.playAgain}</span>
           </GameButton>

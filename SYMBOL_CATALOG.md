@@ -4,13 +4,30 @@
 > Read this catalog BEFORE creating new helpers, types, schemas, or UI primitives.
 
 ## `apps/web/src/App.tsx`
-- `export function App()` (L133) — Root React composition shell mounting one persistent BoardCanvas under LobbyScreen or HudOverlay.
+- `export function App()` (L513) — Root React composition shell mounting one persistent BoardCanvas under LobbyScreen or HudOverlay.
 
 ## `apps/web/src/hooks/useBotController.ts`
-- `export function useBotController()` (L34) — React hook that automatically schedules bot commands and handles bot fast-forward speed.
+- `export function useBotController()` (L27) — React hook that automatically schedules bot commands and handles bot fast-forward speed.
+
+## `apps/web/src/net/remoteSession.ts`
+- `export interface CreateRoomOptions` (L14) — Options for creating a new online multiplayer room via HTTP.
+- `export interface JoinRoomOptions` (L23) — Options for joining an existing online multiplayer room over WebSocket.
+- `export interface CreateRoomResult` (L31) — Response returned by POST /api/rooms when creating a multiplayer room.
+- `export interface RemoteSessionCallbacks` (L38) — Lifecycle and message callbacks emitted by RemoteGameSession.
+- `export class RemoteGameSession` (L105) — HTTP + WebSocket client for Cloudflare Durable Object multiplayer rooms with seat persistence and reconnect.
+  - `constructor(callbacks: RemoteSessionCallbacks = {})` (L115) — (no JSDoc)
+  - `async createRoom(opts: CreateRoomOptions): Promise<CreateRoomResult>` (L120) — Create a new multiplayer room via POST /api/rooms and store the host seat token locally.
+  - `async getRoomPreview(code: string): Promise<RoomSnapshot>` (L141) — Fetch public room preview metadata via GET /api/rooms/:code.
+  - `connect(roomCode: string, joinOpts: JoinRoomOptions): void` (L148) — Connect to a room WebSocket and send JOIN_ROOM (reusing any stored seatToken for F5 reconnect).
+  - `send(msg: ClientWsMessage): boolean` (L160) — Send a typed ClientWsMessage if the WebSocket is currently open.
+  - `disconnect(): void` (L167) — Cleanly close the WebSocket and cancel any pending reconnect attempts.
 
 ## `apps/web/src/store/gameStore.ts`
-- `export const useGameStore = create<GameStoreState>((set, get) => { const initialSlots = listSaveSlots();...` (L150) — Root Zustand store wiring LocalGameSession, AnimationDirector, SoundEngine, and localStorage saves.
+- `export const useGameStore = create<GameStoreState>((set, get) => { const initialSlots = listSaveSlots();...` (L250) — Root Zustand store wiring LocalGameSession, RemoteGameSession, AnimationDirector, SoundEngine, and saves.
+
+## `apps/web/src/store/preferencesManager.ts`
+- `export function loadUserPreferences(): Partial<UserPreferences>` (L6) — Load persisted user preferences from localStorage, falling back to an empty object on error.
+- `export function saveUserPreferences(prefs: UserPreferences): void` (L24) — Persist user preferences to localStorage, ignoring storage quota or availability errors.
 
 ## `apps/web/src/store/saveManager.ts`
 - `export function listSaveSlots(): Partial<Record<SaveSlotId, SaveSlotMeta | null>>` (L72) — (no JSDoc)
@@ -25,13 +42,15 @@
 - `export const soundEngine = new SoundEngine()` (L428) — Singleton procedural Web Audio SFX and chill BGM synthesizer driven by DomainEvents.
 
 ## `packages/engine/src/bot/botAgent.ts`
-- `export function evaluateBotTradeDecision(state: GameState, botPlayerId: string, trade: TradeOffer): { accept: boolean; reason?: TradeRejectReason }` (L19) — Evaluates whether a bot should accept or reject an incoming trade offer, and why.
-- `export function chooseBotCommand(state: GameState, botPlayerId: string): GameCommand` (L66) — Choose the next deterministic legal GameCommand for botPlayerId based on personality and board state.
+- `export function evaluateBotTradeDecision(state: GameState, botPlayerId: string, trade: TradeOffer): { accept: boolean; reason?: TradeRejectReason }` (L21) — Evaluates whether a bot should accept or reject an incoming trade offer, and why.
+- `export function chooseBotCommand(state: GameState, botPlayerId: string): GameCommand` (L68) — Choose the next deterministic legal GameCommand for botPlayerId based on personality and board state.
+- `export function isBotOnlyAuction(state: GameState): boolean` (L103) — Return true when an active auction has only bot bidders remaining (safe to fast-resolve).
+- `export function resolveBotOnlyAuction(state: GameState): { commands: GameCommand[]; state: GameState; events: DomainEvent[]; }` (L112) — Deterministically resolve an active bot-only auction to completion and return commands, state, and events.
 
 ## `packages/engine/src/commands.ts`
 - `export const GameCommandSchema = z.discriminatedUnion('type', [ z.object({ type: z.literal('ROLL_DICE'), playe...` (L5) — Zod discriminated union schema validating all legal Monopoly player/bot commands.
-- `export type GameCommand = z.infer<typeof GameCommandSchema>` (L61) — Validated command dispatched to applyCommand or LocalGameSession.
-- `export type GameCommandType = GameCommand['type']` (L63) — Discriminant tag union of all supported GameCommand types.
+- `export type GameCommand = z.infer<typeof GameCommandSchema>` (L62) — Validated command dispatched to applyCommand or LocalGameSession.
+- `export type GameCommandType = GameCommand['type']` (L64) — Discriminant tag union of all supported GameCommand types.
 
 ## `packages/engine/src/events.ts`
 - `export type DomainEvent = | { type: 'GAME_STARTED'; mapId: MapId; seed: number } | { type: 'DICE_ROLLED...` (L11) — Immutable domain event emitted by applyCommand to drive 3D animations, audio SFX, and UI feeds.
@@ -42,6 +61,20 @@
 ## `packages/engine/src/maps/index.ts`
 - `export const MAPS: Record<MapId, BoardConfig>` (L6) — Registry of all playable Monopoly board configurations keyed by MapId.
 - `export function getBoardConfig(mapId: MapId): BoardConfig` (L12) — Return the immutable BoardConfig (tiles, currencySymbol, cards, rules) for a MapId.
+
+## `packages/engine/src/multiplayer.ts`
+- `export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'` (L13) — Unambiguous 32-character alphabet used for 6-character multiplayer room codes.
+- `export const RoomCodeSchema = z.string().regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/)` (L16) — Zod schema validating a 6-character uppercase multiplayer room code.
+- `export const OnlineEmoteIdSchema = z.enum([ 'gg', 'luck', 'ouch', 'deal', 'hurry', 'clap', 'sweat', 'crown', ])` (L19) — Zod schema validating supported quick-reaction emotes in online rooms.
+- `export const RoomSeatSchema = z.object({ seatIndex: z.number().int().min(0).max(5), playerId: z.string(), n...` (L31) — Zod schema validating a single player or bot seat inside an online room.
+- `export type RoomSeat = z.infer<typeof RoomSeatSchema>` (L45) — Runtime seat metadata in an online multiplayer room.
+- `export const RoomSnapshotSchema = z.object({ roomCode: RoomCodeSchema, status: z.enum(['lobby', 'playing', 'fin...` (L48) — Zod schema validating the authoritative multiplayer room snapshot.
+- `export type RoomSnapshot = z.infer<typeof RoomSnapshotSchema>` (L61) — Authoritative online room snapshot synchronized between Cloudflare Durable Object and clients.
+- `export const ClientWsMessageSchema = z.discriminatedUnion('type', [ z.object({ type: z.literal('JOIN_ROOM'), name:...` (L64) — Zod schema validating all client-to-server WebSocket messages in online rooms.
+- `export type ClientWsMessage = z.infer<typeof ClientWsMessageSchema>` (L107) — Client-to-server WebSocket protocol message.
+- `export const ServerWsMessageSchema = z.discriminatedUnion('type', [ z.object({ type: z.literal('WELCOME'), playerI...` (L110) — Zod schema validating all server-to-client WebSocket messages in online rooms.
+- `export type ServerWsMessage = z.infer<typeof ServerWsMessageSchema>` (L147) — Server-to-client WebSocket protocol message.
+- `export function redactStateForClient(state: GameState): GameState` (L150) — Strip RNG seed, internal PRNG state, and undealt card decks before sending GameState to clients.
 
 ## `packages/engine/src/reducer/applyCommand.ts`
 - `export function createInitialState(config: GameSetupConfig): { state: GameState; events: DomainEvent[]; }` (L25) — Create a deterministic initial GameState and GAME_STARTED event from setup config and seed.
@@ -60,7 +93,8 @@
 
 ## `packages/engine/src/rules/bankruptcy.ts`
 - `export function applyDebtSettlement(state: GameState, playerId: string): BankruptcyResult` (L19) — (no JSDoc)
-- `export function applyBankruptcy(state: GameState, board: BoardConfig, playerId: string): BankruptcyResult` (L183) — (no JSDoc)
+- `export function applyBankruptcy(state: GameState, board: BoardConfig, playerId: string): BankruptcyResult` (L237) — (no JSDoc)
+- `export function applyConcede(state: GameState, board: BoardConfig, playerId: string): BankruptcyResult` (L253) — Voluntarily concede the match, releasing properties to bank or settling active debt to creditor.
 
 ## `packages/engine/src/rules/building.ts`
 - `export interface ValidationResult` (L23) — Result of checking whether a property action (build, sell, mortgage, unmortgage) is legal.
@@ -106,13 +140,14 @@
 - `export function updatePlayer(players: readonly PlayerState[], playerId: string, updater: (p: PlayerState) => PlayerState): PlayerState[]` (L102) — (no JSDoc)
 - `export function getPostActionPhase(state: GameState): 'PRE_ROLL' | 'POST_ROLL'` (L111) — Return next phase after a movement, auction, or debt resolution (PRE_ROLL if doubles remain, else POST_ROLL).
 - `export function getActivePlayer(state: GameState): PlayerState` (L120) — (no JSDoc)
-- `export function getNonBankruptPlayers(state: GameState): PlayerState[]` (L128) — (no JSDoc)
-- `export function findNextNonBankruptPlayerIndex(state: GameState, fromIndex: number): number` (L132) — (no JSDoc)
-- `export function calculateNetWorth(state: GameState, playerId: string): number` (L156) — Compute a player's total net worth (cash + property/mortgage values + building investments).
-- `export function determineNetWorthWinner(state: GameState): string | null` (L170) — (no JSDoc)
-- `export function getNewlyCompletedMonopolies(prevState: GameState, nextState: GameState, board: BoardConfig, playerId: string, acquiredTileIndices: readonly number[]): DomainEvent[]` (L188) — (no JSDoc)
-- `export function recordPropertyBought(stats: MatchStats, playerId: string): MatchStats` (L230) — (no JSDoc)
-- `export function recordRentPaid(stats: MatchStats, fromPlayerId: string, toPlayerId: string, tileIndex: number, amount: number): MatchStats` (L237) — (no JSDoc)
+- `export function getActingPlayerId(state: GameState): string | undefined` (L129) — Return the playerId currently expected to act (trade target, auction bidder, debtor, or active player).
+- `export function getNonBankruptPlayers(state: GameState): PlayerState[]` (L136) — (no JSDoc)
+- `export function findNextNonBankruptPlayerIndex(state: GameState, fromIndex: number): number` (L140) — (no JSDoc)
+- `export function calculateNetWorth(state: GameState, playerId: string): number` (L164) — Compute a player's total net worth (cash + property/mortgage values + building investments).
+- `export function determineNetWorthWinner(state: GameState): string | null` (L178) — (no JSDoc)
+- `export function getNewlyCompletedMonopolies(prevState: GameState, nextState: GameState, board: BoardConfig, playerId: string, acquiredTileIndices: readonly number[]): DomainEvent[]` (L196) — (no JSDoc)
+- `export function recordPropertyBought(stats: MatchStats, playerId: string): MatchStats` (L238) — (no JSDoc)
+- `export function recordRentPaid(stats: MatchStats, fromPlayerId: string, toPlayerId: string, tileIndex: number, amount: number): MatchStats` (L245) — (no JSDoc)
 
 ## `packages/engine/src/rules/movement.ts`
 - `export function sendPlayerToJail(state: GameState, playerId: string, reason: 'tile' | 'three_doubles' | 'card'): MovementOutcome` (L20) — (no JSDoc)
@@ -146,47 +181,52 @@
   - `subscribe(listener: (state: GameState, events: DomainEvent[]) => void): () => void` (L62) — (no JSDoc)
 
 ## `packages/engine/src/types.ts`
-- `export type Language = z.infer<typeof LanguageSchema>` (L5) — Supported UI/board localization codes.
-- `export type LocalizedText = z.infer<typeof LocalizedTextSchema>` (L12) — Bilingual Vietnamese/English string pair.
-- `export type MapId = z.infer<typeof MapIdSchema>` (L16) — Identifier for playable Monopoly board editions.
-- `export type ColorGroup = z.infer<typeof ColorGroupSchema>` (L29) — Street color group identifier on the 40-tile board.
-- `export const COLOR_GROUPS: readonly ColorGroup[]` (L32) — Canonical board order of the 8 Monopoly street color groups.
-- `export const COLOR_GROUP_HEX: Record<ColorGroup, string>` (L35) — Canonical hex display color for each Monopoly street ColorGroup.
-- `export type TokenKind = z.infer<typeof TokenKindSchema>` (L48) — 3D player token mesh identifier.
-- `export type BotPersonality = z.infer<typeof BotPersonalitySchema>` (L52) — AI bot risk/spending personality profile.
-- `export type TileKind = | 'go' | 'street' | 'station' | 'utility' | 'tax' | 'chance' | 'chest' | 'jai...` (L54) — (no JSDoc)
-- `export interface BaseTileConfig` (L66) — (no JSDoc)
-- `export interface StreetTileConfig extends BaseTileConfig` (L72) — (no JSDoc)
-- `export interface StationTileConfig extends BaseTileConfig` (L81) — (no JSDoc)
-- `export interface UtilityTileConfig extends BaseTileConfig` (L88) — (no JSDoc)
-- `export interface TaxTileConfig extends BaseTileConfig` (L93) — (no JSDoc)
-- `export interface SpecialTileConfig extends BaseTileConfig` (L98) — (no JSDoc)
-- `export type TileConfig = StreetTileConfig | StationTileConfig | UtilityTileConfig | TaxTileConfig | Sp...` (L102) — (no JSDoc)
-- `export type BuyableTileConfig = StreetTileConfig | StationTileConfig | UtilityTileConfig` (L105) — (no JSDoc)
-- `export type CardDeckType = 'chance' | 'chest'` (L107) — (no JSDoc)
-- `export type CardEffect = | { type: 'moveTo'; tileIndex: number; collectGo: boolean } | { type: 'moveNe...` (L109) — (no JSDoc)
-- `export interface CardConfig` (L120) — (no JSDoc)
-- `export interface BoardConfig` (L127) — (no JSDoc)
-- `export type PlayerState = z.infer<typeof PlayerStateSchema>` (L158) — Runtime state of a single player in GameState.
-- `export type PropertyOwnership = z.infer<typeof PropertyOwnershipSchema>` (L166) — Ownership, building count (0-4 houses, 5 = hotel), and mortgage status of a tile.
-- `export type TurnPhase = z.infer<typeof TurnPhaseSchema>` (L177) — State-machine phase governing which commands are legal during a turn.
-- `export type AuctionState = z.infer<typeof AuctionStateSchema>` (L188) — Active auction bidding state when a player declines to buy an unowned property.
-- `export type DebtState = z.infer<typeof DebtStateSchema>` (L197) — Pending unpaid debt that must be settled via liquidation or bankruptcy.
-- `export const TradeRejectReasonSchema = z.enum([ 'low_value', 'protects_monopoly', 'manual', 'not_for_sale', 'muted_p...` (L199) — (no JSDoc)
-- `export type TradeRejectReason = z.infer<typeof TradeRejectReasonSchema>` (L207) — Reason code attached to TRADE_REJECTED events.
-- `export const TradeOfferSchema = z.object({ id: z.string(), fromPlayerId: z.string(), toPlayerId: z.string(),...` (L210) — Zod schema validating a player-to-player TradeOffer payload.
-- `export type TradeOffer = z.infer<typeof TradeOfferSchema>` (L222) — Bilateral trade offer proposing cash, properties, and Get Out of Jail Free cards.
-- `export type HouseRulesConfig = z.infer<typeof HouseRulesConfigSchema>` (L231) — Optional Monopoly house-rule toggles configured at match creation.
-- `export const DEFAULT_HOUSE_RULES: HouseRulesConfig` (L234) — Default classic Monopoly house-rules configuration (all optional variants off).
-- `export type MatchStats = z.infer<typeof MatchStatsSchema>` (L248) — Cumulative rent and acquisition telemetry tracked throughout a match.
-- `export type TradeRejectionRecord = z.infer<typeof TradeRejectionRecordSchema>` (L257) — Persistent rejection & backoff record keyed by `${fromId}->${toId}:${tileIndex}`.
-- `export const GameStateSchema = z.object({ version: z.literal(1), seed: z.number().int(), rngState: z.number(...` (L260) — Root Zod schema validating a complete serialized GameState (used for save/load & import).
-- `export type GameState = z.infer<typeof GameStateSchema>` (L300) — (no JSDoc)
-- `export interface PlayerSetupConfig` (L302) — (no JSDoc)
-- `export interface GameSetupConfig` (L311) — (no JSDoc)
+- `export const LanguageSchema = z.enum(['vi', 'en'])` (L4) — Zod schema for supported UI/board localization codes.
+- `export type Language = z.infer<typeof LanguageSchema>` (L6) — Supported UI/board localization codes.
+- `export type LocalizedText = z.infer<typeof LocalizedTextSchema>` (L13) — Bilingual Vietnamese/English string pair.
+- `export const MapIdSchema = z.enum(['vietnam', 'international'])` (L16) — Zod schema for playable Monopoly board edition identifiers.
+- `export type MapId = z.infer<typeof MapIdSchema>` (L18) — Identifier for playable Monopoly board editions.
+- `export type ColorGroup = z.infer<typeof ColorGroupSchema>` (L31) — Street color group identifier on the 40-tile board.
+- `export const COLOR_GROUPS: readonly ColorGroup[]` (L34) — Canonical board order of the 8 Monopoly street color groups.
+- `export const COLOR_GROUP_HEX: Record<ColorGroup, string>` (L37) — Canonical hex display color for each Monopoly street ColorGroup.
+- `export const TokenKindSchema = z.enum(['tophat', 'car', 'ship', 'crown', 'rocket', 'gem'])` (L49) — Zod schema for 3D player token mesh identifiers.
+- `export type TokenKind = z.infer<typeof TokenKindSchema>` (L51) — 3D player token mesh identifier.
+- `export const BotPersonalitySchema = z.enum(['conservative', 'balanced', 'aggressive'])` (L54) — Zod schema for AI bot risk/spending personality profiles.
+- `export type BotPersonality = z.infer<typeof BotPersonalitySchema>` (L56) — AI bot risk/spending personality profile.
+- `export type TileKind = | 'go' | 'street' | 'station' | 'utility' | 'tax' | 'chance' | 'chest' | 'jai...` (L58) — (no JSDoc)
+- `export interface BaseTileConfig` (L70) — (no JSDoc)
+- `export interface StreetTileConfig extends BaseTileConfig` (L76) — (no JSDoc)
+- `export interface StationTileConfig extends BaseTileConfig` (L85) — (no JSDoc)
+- `export interface UtilityTileConfig extends BaseTileConfig` (L92) — (no JSDoc)
+- `export interface TaxTileConfig extends BaseTileConfig` (L97) — (no JSDoc)
+- `export interface SpecialTileConfig extends BaseTileConfig` (L102) — (no JSDoc)
+- `export type TileConfig = StreetTileConfig | StationTileConfig | UtilityTileConfig | TaxTileConfig | Sp...` (L106) — (no JSDoc)
+- `export type BuyableTileConfig = StreetTileConfig | StationTileConfig | UtilityTileConfig` (L109) — (no JSDoc)
+- `export type CardDeckType = 'chance' | 'chest'` (L111) — (no JSDoc)
+- `export type CardEffect = | { type: 'moveTo'; tileIndex: number; collectGo: boolean } | { type: 'moveNe...` (L113) — (no JSDoc)
+- `export interface CardConfig` (L124) — (no JSDoc)
+- `export interface BoardConfig` (L131) — (no JSDoc)
+- `export type PlayerState = z.infer<typeof PlayerStateSchema>` (L162) — Runtime state of a single player in GameState.
+- `export type PropertyOwnership = z.infer<typeof PropertyOwnershipSchema>` (L170) — Ownership, building count (0-4 houses, 5 = hotel), and mortgage status of a tile.
+- `export type TurnPhase = z.infer<typeof TurnPhaseSchema>` (L181) — State-machine phase governing which commands are legal during a turn.
+- `export type AuctionState = z.infer<typeof AuctionStateSchema>` (L192) — Active auction bidding state when a player declines to buy an unowned property.
+- `export type DebtState = z.infer<typeof DebtStateSchema>` (L201) — Pending unpaid debt that must be settled via liquidation or bankruptcy.
+- `export const TradeRejectReasonSchema = z.enum([ 'low_value', 'protects_monopoly', 'manual', 'not_for_sale', 'muted_p...` (L203) — (no JSDoc)
+- `export type TradeRejectReason = z.infer<typeof TradeRejectReasonSchema>` (L211) — Reason code attached to TRADE_REJECTED events.
+- `export const TradeOfferSchema = z.object({ id: z.string(), fromPlayerId: z.string(), toPlayerId: z.string(),...` (L214) — Zod schema validating a player-to-player TradeOffer payload.
+- `export type TradeOffer = z.infer<typeof TradeOfferSchema>` (L226) — Bilateral trade offer proposing cash, properties, and Get Out of Jail Free cards.
+- `export const HouseRulesConfigSchema = z.object({ fastMode: z.boolean(), freeParkingJackpot: z.boolean(), doubleGoOn...` (L229) — Zod schema for optional Monopoly house-rule toggles.
+- `export type HouseRulesConfig = z.infer<typeof HouseRulesConfigSchema>` (L236) — Optional Monopoly house-rule toggles configured at match creation.
+- `export const DEFAULT_HOUSE_RULES: HouseRulesConfig` (L239) — Default classic Monopoly house-rules configuration (all optional variants off).
+- `export type MatchStats = z.infer<typeof MatchStatsSchema>` (L253) — Cumulative rent and acquisition telemetry tracked throughout a match.
+- `export type TradeRejectionRecord = z.infer<typeof TradeRejectionRecordSchema>` (L262) — Persistent rejection & backoff record keyed by `${fromId}->${toId}:${tileIndex}`.
+- `export const GameStateSchema = z.object({ version: z.literal(1), seed: z.number().int(), rngState: z.number(...` (L265) — Root Zod schema validating a complete serialized GameState (used for save/load & import).
+- `export type GameState = z.infer<typeof GameStateSchema>` (L305) — (no JSDoc)
+- `export interface PlayerSetupConfig` (L307) — (no JSDoc)
+- `export interface GameSetupConfig` (L316) — (no JSDoc)
 
 ## `packages/scene-3d/src/board/AnimatedEffects.tsx`
-- `export function AnimatedEffects({ enabled, gameState }: AnimatedEffectsProps)` (L57) — (no JSDoc)
+- `export function AnimatedEffects({ enabled, gameState }: AnimatedEffectsProps)` (L59) — Renders 3D animated VFX including jail bars, burst rings, gold coin arcs, Monopoly glow flashes, and confetti.
 
 ## `packages/scene-3d/src/board/boardLayout.ts`
 - `export const CORNER_SIZE = 1.5` (L8) — Board geometry constants:
@@ -198,7 +238,7 @@
 - `export function getTileIndexFromWorldPoint(x: number, z: number): number | null` (L210) — (no JSDoc)
 
 ## `packages/scene-3d/src/board/BoardMesh.tsx`
-- `export function BoardMesh({ gameState, language, selectedTileIndex, highlightedTileIndices, dangerTileIndices, opportunityTileIndices, onSelectTile, }: BoardMeshProps)` (L252) — (no JSDoc)
+- `export function BoardMesh({ gameState, language, selectedTileIndex, highlightedTileIndices, dangerTileIndices, opportunityTileIndices, onSelectTile, }: BoardMeshProps)` (L222) — 3D Monopoly board base, walnut wood frame, emerald baize tabletop, and interactive merged tiles.
 
 ## `packages/scene-3d/src/board/CameraRig.tsx`
 - `export type CameraPreset = 'overview' | 'isometric' | 'topDown'` (L9) — Named tabletop camera angle preset identifier.
@@ -208,36 +248,50 @@
 - `export function CameraRig({ cameraOverride, autoFollowCamera = true, attractMode = false, }: { cameraOverride: CameraTargetSpec | null; autoFollowCamera?: boolean; attractMode?: boolean; })` (L93) — (no JSDoc)
 
 ## `packages/scene-3d/src/board/CenterDiorama.tsx`
-- `export function CenterDiorama({ mapId, enableDecorProps }: CenterDioramaProps)` (L309) — (no JSDoc)
+- `export function CenterDiorama({ mapId, enableDecorProps }: CenterDioramaProps)` (L609) — Central board courtyard diorama with procedural stone/marble base, GLSL water, parlor lamps, and brass banker tray.
 
 ## `packages/scene-3d/src/board/DiceRig.tsx`
-- `export function DiceRig({ canRoll = false, onRollDice, }: { canRoll?: boolean; onRollDice?: () => void; })` (L204) — Interactive pair of 3D dice that animate rolls and invite click-to-roll when active.
+- `export function DiceRig({ canRoll = false, onRollDice, }: { canRoll?: boolean; onRollDice?: () => void; })` (L327) — Interactive pair of beveled ivory 3D dice with recessed pips and roll animation.
 
 ## `packages/scene-3d/src/board/geometryUtils.ts`
-- `export type PrimitiveKind = 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'octahedron'` (L3) — (no JSDoc)
-- `export interface ColoredPart` (L5) — (no JSDoc)
-- `export function mergeColoredParts(parts: ColoredPart[]): THREE.BufferGeometry` (L124) — (no JSDoc)
+- `export type PrimitiveKind = 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'octahedron'` (L4) — Supported primitive shapes for procedural multi-part geometry assembly.
+- `export interface ColoredPart` (L7) — Single transformed and colored primitive part for merging into one draw call.
+- `export function mergeColoredParts(parts: ColoredPart[]): THREE.BufferGeometry` (L127) — Merges multiple colored procedural primitives into a single vertex-colored BufferGeometry.
+- `export function createBeveledBoxGeometry(width: number, height: number, depth: number, radius: number, segments = 4): THREE.BufferGeometry` (L161) — Creates a smoothly beveled box preserving the 6 BoxGeometry face material groups and UVs.
+
+## `packages/scene-3d/src/board/glowShaders.ts`
+- `export function createTileGlowMaterial(color: string, intensity = 1.0): THREE.ShaderMaterial` (L65) — Creates a soft-glowing perimeter highlight ShaderMaterial for selected or hovered board tiles.
+- `export function createMonopolyGlowMaterial(color = '#f59e0b'): THREE.ShaderMaterial` (L82) — Creates an instanced shimmering golden border ShaderMaterial for completed Monopoly street groups.
 
 ## `packages/scene-3d/src/board/InstancedBuildings.tsx`
-- `export function InstancedBuildings({ gameState }: InstancedBuildingsProps)` (L17) — (no JSDoc)
+- `export function InstancedBuildings({ gameState }: InstancedBuildingsProps)` (L65) — Instanced architectural houses, 2-tier Art-Deco hotels with warm lit windows, and beveled ownership plaques.
 
 ## `packages/scene-3d/src/board/LandmarksLayer.tsx`
-- `export function LandmarksLayer({ mapId }: LandmarksLayerProps)` (L701) — (no JSDoc)
+- `export function LandmarksLayer({ mapId }: LandmarksLayerProps)` (L196) — 44/44 unique 3D architectural landmarks per map merged into 3 draw calls (matte, accent, emissive).
 
 ## `packages/scene-3d/src/board/LightingRig.tsx`
-- `export function LightingRig({ shadows, shadowMapSize, }: { shadows: boolean; shadowMapSize: number; })` (L1) — (no JSDoc)
+- `export function LightingRig({ shadows, shadowMapSize, mapId, enableIbl, enableAtmosphere, }: { shadows: boolean; shadowMapSize: number; mapId: MapId; enableIbl: boolean; enableAtmosphere: boolean; })` (L112) — Studio lighting rig with map-tuned atmosphere, procedural PMREM IBL, and high-tier center spotlight pool.
 
 ## `packages/scene-3d/src/board/PlayerTokens.tsx`
-- `export function PlayerTokens({ gameState }: { gameState: GameState })` (L141) — (no JSDoc)
+- `export function PlayerTokens({ gameState }: { gameState: GameState })` (L320) — Renders all active sculpted 3D player tokens on brass-trimmed ceramic pedestals.
+
+## `packages/scene-3d/src/board/proceduralTextureFactory.ts`
+- `export interface PbrTextureSet` (L5) — Bundle of albedo, bump, and optional roughness procedural textures.
+- `export function getWalnutWoodTextures(): PbrTextureSet` (L122) — Returns cached procedural dark walnut PBR texture set (albedo, bump, roughness).
+- `export function getBaizeFeltTextures(): PbrTextureSet` (L168) — Returns cached procedural emerald baize felt PBR textures for the parlor tabletop.
+- `export function getCourtyardStoneTextures(mapId: MapId): PbrTextureSet` (L289) — Returns cached procedural courtyard stone/marble PBR textures for the active map.
+- `export function getContactShadowTexture(): THREE.CanvasTexture` (L306) — Returns a soft rounded-square ambient occlusion shadow texture for grounding the board frame.
+- `export function getCardDeckTextures(): { chance: THREE.CanvasTexture; chest: THREE.CanvasTexture; }` (L373) — Returns cached procedural printed card-back textures for Chance and Community Chest stacks.
+- `export function disposeProceduralTextures(): void` (L395) — Disposes all cached procedural PBR textures to free GPU memory on unmount.
 
 ## `packages/scene-3d/src/board/tileTextureFactory.ts`
-- `export function getTileAtlasUV(tileIndex: number): { u0: number; v0: number; u1: number; v1: number; }` (L220) — (no JSDoc)
-- `export function getTileAtlasTexture(mapId: MapId, lang: Language): THREE.CanvasTexture` (L239) — (no JSDoc)
-- `export function disposeUnusedTileTextures(keepKey?: string): void` (L268) — (no JSDoc)
+- `export function getTileAtlasUV(tileIndex: number): { u0: number; v0: number; u1: number; v1: number; }` (L296) — Computes normalized UV coordinates for a single tile cell in the 40-tile atlas.
+- `export function getTileAtlasTexture(mapId: MapId, lang: Language): THREE.CanvasTexture` (L316) — Generates and caches the 2048x2048 40-tile cardstock texture atlas for the active map and language.
+- `export function disposeUnusedTileTextures(keepKey?: string): void` (L346) — Disposes cached tile atlas textures except an optional active cache key.
 
 ## `packages/scene-3d/src/BoardCanvas.tsx`
-- `export interface BoardCanvasProps` (L217) — Props for the root R3F 3D Monopoly board viewport component.
-- `export function BoardCanvas({ gameState, language, quality, selectedTileIndex, highlightedTileIndices, dangerTileIndices, opportunityTileIndices, cameraOverride, autoFollowCamera = true, paused = false, attractMode = false, canRollDice = false, onRollDice, onSelectTile, statsGetterRef, requestRenderRef, }: BoardCanvasProps)` (L237) — Root React Three Fiber 3D Monopoly board canvas with adaptive quality, demand rendering, and WebGL recovery.
+- `export interface BoardCanvasProps` (L243) — Props for the root R3F 3D Monopoly board viewport component.
+- `export function BoardCanvas({ gameState, language, quality, selectedTileIndex, highlightedTileIndices, dangerTileIndices, opportunityTileIndices, cameraOverride, autoFollowCamera = true, paused = false, attractMode = false, canRollDice = false, onRollDice, onSelectTile, statsGetterRef, requestRenderRef, }: BoardCanvasProps)` (L263) — Root React Three Fiber 3D Monopoly board canvas with adaptive quality, demand rendering, and WebGL recovery.
 
 ## `packages/scene-3d/src/director/animationDirector.ts`
 - `export const useAnimationDirector = create<AnimationDirectorStore>((set, get) => ({ isAnimating: false, speed: 'n...` (L30) — Zustand store orchestrating 3D dice rolls, token hops, VFX bursts, coin arcs, and floating badges.
@@ -253,9 +307,10 @@
 - `export function buildDebugScenario(id: DebugScenarioId): GameState` (L35) — Construct a deterministic GameState fixture for visual regression and E2E testing.
 
 ## `packages/scene-3d/src/quality/qualityConfig.ts`
-- `export interface QualityPreset` (L6) — Renderer quality settings (DPR, shadows, props, particles, idle FPS) for a QualityTier.
-- `export const QUALITY_PRESETS: Record<QualityTier, QualityPreset>` (L19) — Preset lookup mapping each QualityTier to concrete WebGL/R3F rendering parameters.
-- `export function detectRecommendedQuality(): QualityTier` (L53) — Detect a conservative default QualityTier based on device pointer type and CPU cores.
+- `export interface QualityPreset` (L6) — Renderer quality settings (DPR, pixel budget, IBL, shadows, atmosphere, idle FPS) for a QualityTier.
+- `export const QUALITY_PRESETS: Record<QualityTier, QualityPreset>` (L23) — Preset lookup mapping each QualityTier to concrete WebGL/R3F rendering parameters.
+- `export function computeBudgetedMaxDpr(preset: QualityPreset, cssWidth: number, cssHeight: number): number` (L66) — Computes the effective DPR upper bound clamped by the tier's dynamic pixel budget.
+- `export function detectRecommendedQuality(): QualityTier` (L77) — Detect a conservative default QualityTier based on device pointer type and CPU cores.
 
 ## `packages/shared/src/contracts.ts`
 - `export type QualityTier = 'low' | 'medium' | 'high'` (L2) — Rendering quality tier shared across 3D scene presets, UI selectors, and web store.
@@ -263,6 +318,10 @@
 - `export interface AudioSettings` (L8) — Audio volume and mute preferences shared between @bil/audio, @bil/ui, and @bil/web.
 - `export type AnimationSpeed = 'normal' | 'fast' | 'instant'` (L16) — Animation playback speed shared between @bil/scene-3d director and @bil/ui HUD controls.
 - `export const ANIMATION_SPEEDS: readonly AnimationSpeed[]` (L19) — Ordered cycle of animation playback speeds.
+- `export interface UserPreferences` (L22) — Persisted user-facing preferences shared across Lobby, HUD, Settings, and Web store.
+- `export type RoomConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting'` (L37) — Connection lifecycle state for online multiplayer rooms.
+- `export type OnlineEmoteId = 'gg' | 'luck' | 'ouch' | 'deal' | 'hurry' | 'clap' | 'sweat' | 'crown'` (L40) — Supported quick-reaction emote identifiers for online multiplayer rooms.
+- `export const ONLINE_EMOTES: readonly OnlineEmoteId[]` (L43) — Ordered list of supported quick-reaction emotes in online rooms.
 
 ## `packages/shared/src/format.ts`
 - `export function formatMoney(amount: number, currencySymbol: string, options?: { signed?: boolean }): string` (L2) — Format an integer currency amount with the active board currency symbol; never hardcode "$".
@@ -277,11 +336,11 @@
 - `export function AnimatedNumber({ value, prefix = '', suffix = '', className = '', durationMs = 380, }: AnimatedNumberProps)` (L23) — Smoothly animated numeric display with directional flash and floating delta badge.
 
 ## `packages/ui/src/components/AuctionModal.tsx`
-- `export function AuctionModal({ gameState, language, onDispatch }: AuctionModalProps)` (L13) — Mandatory gavel-podium auction modal displayed during active property auctions.
+- `export function AuctionModal({ gameState, language, localPlayerId, canFastResolveBots, onFastResolveBots, onDispatch, }: AuctionModalProps)` (L16) — Mandatory gavel-podium auction modal displayed during active property auctions.
 
 ## `packages/ui/src/components/CardRevealOverlay.tsx`
 - `export interface CardRevealOverlayProps` (L8) — Props for the 3D flipping Chance / Community Chest card reveal overlay.
-- `export function CardRevealOverlay({ card, language, onDismiss }: CardRevealOverlayProps)` (L15) — Fullscreen dismissible 3D-flipping reveal card for Chance and Community Chest draws.
+- `export function CardRevealOverlay({ card, language, autoDismissMs = 1700, onDismiss, }: CardRevealOverlayProps)` (L57) — Fullscreen dismissible 3D-flipping reveal card for Chance and Community Chest draws.
 
 ## `packages/ui/src/components/ConfirmModal.tsx`
 - `export function ConfirmModal({ open, title, message, confirmLabel, cancelLabel, tone = 'primary', onConfirm, onCancel, }: ConfirmModalProps)` (L16) — Reusable confirmation modal for destructive or irreversible user actions (e.g. bankruptcy, quit).
@@ -295,21 +354,24 @@
 - `export function EventBanner({ banner }: EventBannerProps)` (L35) — Non-blocking brass-trimmed announcement ribbon for key turn events.
 
 ## `packages/ui/src/components/HudOverlay.tsx`
-- `export type HudSoundCue = 'uiClick' | 'panelOpen' | 'turnChime'` (L39) — Optional UI sound cue identifiers emitted by HUD interactions.
-- `export interface HudOverlayProps` (L42) — Props for the primary in-game HUD overlay layer.
-- `export function HudOverlay({ gameState, language, muted, speed, selectedTileIndex, recentEvents, isAnimating, activeCard = null, activeBanner = null, botChatter = null, onSelectTile, onDispatch, onToggleLanguage, onCycleCamera, onCycleSpeed, onToggleMute, onDismissCard, onQuickSave, onOpenSaveLoad, onOpenSettings, onModalOpenChange, onHighlightTiles, onDiceHighlightsChange, onFocusTile, onDispatchBatch, canUndo = false, onUndo, autoEndTurn = false, nonBlockingTrades = false, showDiceRangePreview = false, onUiSound, onBackToLobby, }: HudOverlayProps)` (L389) — In-game HUD overlay wiring top bar, player plaques, action console, event ticker, and game modals.
+- `export type HudSoundCue = 'uiClick' | 'panelOpen' | 'turnChime'` (L54) — Optional UI sound cue identifiers emitted by HUD interactions.
+- `export interface HudOverlayProps` (L57) — Props for the primary in-game HUD overlay layer.
+- `export function HudOverlay({ gameState, language, muted, speed, selectedTileIndex, recentEvents, isAnimating, activeCard = null, activeBanner = null, botChatter = null, onSelectTile, onDispatch, onToggleLanguage, onCycleCamera, onCycleSpeed, onToggleMute, onDismissCard, onQuickSave, onOpenSaveLoad, onOpenSettings, onModalOpenChange, onHighlightTiles, onDiceHighlightsChange, onFocusTile, onDispatchBatch, canUndo = false, onUndo, autoEndTurn = false, nonBlockingTrades = false, showDiceRangePreview = false, passAndPlayGate = false, online = null, onRematch, onFastResolveBotAuction, onToggleDiceRangePreview, onUiSound, onBackToLobby, }: HudOverlayProps)` (L562) — In-game HUD overlay wiring top bar, player plaques, action console, event ticker, and game modals.
 
 ## `packages/ui/src/components/LobbyScreen.tsx`
-- `export function LobbyScreen({ language, quality, hasSavedGame, initialMapId, onPreviewMapChange, onUiSound, onChangeLanguage, onChangeQuality, onStartGame, onResumeGame, onOpenSaveLoad, }: LobbyScreenProps)` (L434) — Pre-game live 3D title & match setup overlay floating over the orbiting Monopoly board.
+- `export function LobbyScreen({ language, quality, hasSavedGame, initialMapId, online, onPreviewMapChange, onUiSound, onChangeLanguage, onChangeQuality, onStartGame, onResumeGame, onOpenSaveLoad, }: LobbyScreenProps)` (L452) — Pre-game live 3D title & match setup overlay floating over the orbiting Monopoly board.
 
 ## `packages/ui/src/components/ModalDialog.tsx`
 - `export function ModalDialog({ open, title, onClose, dismissible = true, maxWidthClass = 'max-w-lg', children, }: ModalDialogProps)` (L19) — Native <dialog> modal following Modern Web Guidance:
+
+## `packages/ui/src/components/OnlineLobbyPanel.tsx`
+- `export function OnlineLobbyPanel({ language, online, onClickSound, }: { language: Language; online: OnlineLobbyProps; onClickSound?: () => void; })` (L486) — Pre-game online multiplayer panel for creating, joining, and configuring live rooms.
 
 ## `packages/ui/src/components/PlayerPortfolioModal.tsx`
 - `export function PlayerPortfolioModal({ open, gameState, language, playerId, actingPlayerId, canProposeTrade, onQuickTradePlayer, onQuickTradeTile, onSelectTile, onClose, }: PlayerPortfolioModalProps)` (L75) — Player asset portfolio modal showing net worth, grouped properties, rent earned, and quick-trade triggers.
 
 ## `packages/ui/src/components/PropertyManagerModal.tsx`
-- `export function PropertyManagerModal({ open, gameState, language, playerId, canUndo = false, onUndo, onFocusTile, onDispatch, onDispatchBatch, onClose, }: PropertyManagerModalProps)` (L35) — Real estate deed ledger modal for building, selling, mortgaging, and unmortgaging owned properties.
+- `export function PropertyManagerModal({ open, gameState, language, playerId, canUndo = false, onUndo, onFocusTile, onDispatch, onDispatchBatch, onClose, }: PropertyManagerModalProps)` (L98) — Real estate deed ledger modal for building, selling, mortgaging, and unmortgaging owned properties.
 
 ## `packages/ui/src/components/RulesModal.tsx`
 - `export function RulesModal({ open, gameState, language, onClose }: RulesModalProps)` (L84) — Tabbed bilingual Monopoly rules, active house-rules summary, and keyboard shortcut guide modal.
@@ -320,18 +382,18 @@
 
 ## `packages/ui/src/components/SettingsModal.tsx`
 - `export interface SettingsModalProps` (L7) — (no JSDoc)
-- `export function SettingsModal({ open, language, quality, audio, autoCamera, botChatterEnabled, fastForwardBots = false, autoEndTurn = false, autoDeclineBotTrades = false, nonBlockingTrades = false, showDiceRangePreview = false, onChangeAudio, onChangeAutoCamera, onChangeBotChatter, onChangeFastForwardBots, onChangeAutoEndTurn, onChangeAutoDeclineBotTrades, onChangeNonBlockingTrades, onChangeShowDiceRangePreview, onChangeQuality, onChangeLanguage, onClose, }: SettingsModalProps)` (L83) — Modal dialog for audio volume/mute, auto-camera, bot chatter, quality tier, and language settings.
+- `export function SettingsModal({ open, language, quality, audio, autoCamera, botChatterEnabled, fastForwardBots = false, autoEndTurn = false, autoDeclineBotTrades = false, nonBlockingTrades = false, showDiceRangePreview = false, passAndPlayGate = false, onChangeAudio, onChangeAutoCamera, onChangeBotChatter, onChangeFastForwardBots, onChangeAutoEndTurn, onChangeAutoDeclineBotTrades, onChangeNonBlockingTrades, onChangeShowDiceRangePreview, onChangePassAndPlayGate, onChangeQuality, onChangeLanguage, onClose, }: SettingsModalProps)` (L85) — Modal dialog for audio volume/mute, auto-camera, bot chatter, quality tier, and language settings.
 
 ## `packages/ui/src/components/TileInspectorCard.tsx`
 - `export function TileInspectorCard({ gameState, language, tileIndex, actingPlayerId, canProposeTrade, onQuickTradeTile, onDispatch, onClose, }: TileInspectorCardProps)` (L80) — Floating tabletop Title Deed inspector displaying rent schedules, ownership stats, and property actions.
 
 ## `packages/ui/src/components/TradeModal.tsx`
-- `export function TradeModal({ open, gameState, language, proposerId, prefill, lastRejectedPrefill, suppressIncoming = false, onCounterOffer, onDispatch, onClose, }: TradeModalProps)` (L515) — Two-sided tabletop Deal Desk modal for proposing and responding to player trades.
+- `export function TradeModal({ open, gameState, language, proposerId, localPlayerId, prefill, lastRejectedPrefill, suppressIncoming = false, onCounterOffer, onDispatch, onClose, }: TradeModalProps)` (L517) — Two-sided tabletop Deal Desk modal for proposing and responding to player trades.
 
 ## `packages/ui/src/i18n/translations.ts`
 - `export const UI_COPY = { vi: { appTitle: 'Cờ Tỉ Phú 3D', appSubtitle: 'Phiên bản Bàn Cờ Mô Hình Thu...` (L4) — Bilingual (vi/en) UI dictionary; add all user-facing strings here instead of inline ternaries.
-- `export function useT(lang: Language)` (L825) — Return the localized UI_COPY dictionary for the active Language.
-- `export function translateRuleReason(reason: string | undefined, lang: Language): string` (L897) — Translate an English engine validation reason string into the active UI Language.
+- `export function useT(lang: Language)` (L931) — Return the localized UI_COPY dictionary for the active Language.
+- `export function translateRuleReason(reason: string | undefined, lang: Language): string` (L1003) — Translate an English engine validation reason string into the active UI Language.
 
 ## `packages/ui/src/primitives/BuildingBadge.tsx`
 - `export interface BuildingBadgeProps` (L4) — Props for rendering a street tile's house or hotel count badge.
@@ -374,10 +436,12 @@
 - `export function TitleDeedCard({ tile, colorHex, eyebrow, title, priceBadge, children, mortgaged = false, mortgagedLabel = 'MORTGAGED', compact = false, className = '', }: TitleDeedCardProps)` (L28) — Authentic ivory parchment Title Deed card with color-group banner and optional mortgaged rubber stamp.
 
 ## `packages/ui/src/types.ts`
-- `export type SaveSlotId = 'autosave' | 'slot-1' | 'slot-2' | 'slot-3' | 'slot-4'` (L4) — Identifier for the 5 localStorage save slots (autosave + 4 manual slots).
-- `export interface SaveSlotMeta` (L7) — Summary metadata rendered in SaveLoadModal without deserializing full GameState.
-- `export type ActiveCardOverlay = { deck: 'chance' | 'chest'; text: { vi: string; en: string }; playerName: str...` (L22) — Active Chance/Chest card modal payload, or null when hidden.
-- `export type ActiveBanner = { id: number; kind: 'doubles' | 'monopoly' | 'jail' | 'released' | 'freeParki...` (L29) — Transient HUD event toast payload, or null when hidden.
-- `export type BotChatterBubble = { playerId: string; text: string; } | null` (L37) — Short bot speech bubble attached to a player card, or null when hidden.
-- `export interface TradePrefill` (L43) — Optional pre-populated fields when opening TradeModal from a quick-trade button.
-- `export type LogCategory = 'all' | 'trade' | 'rent' | 'build' | 'auction' | 'movement' | 'other'` (L54) — Category filter tab for ActivityLogDrawer entries.
+- `export type SaveSlotId = 'autosave' | 'slot-1' | 'slot-2' | 'slot-3' | 'slot-4'` (L5) — Identifier for the 5 localStorage save slots (autosave + 4 manual slots).
+- `export interface SaveSlotMeta` (L8) — Summary metadata rendered in SaveLoadModal without deserializing full GameState.
+- `export type ActiveCardOverlay = { deck: 'chance' | 'chest'; text: { vi: string; en: string }; playerName: str...` (L23) — Active Chance/Chest card modal payload, or null when hidden.
+- `export type ActiveBanner = { id: number; kind: 'doubles' | 'monopoly' | 'jail' | 'released' | 'freeParki...` (L31) — Transient HUD event toast payload, or null when hidden.
+- `export type BotChatterBubble = { playerId: string; text: string; } | null` (L39) — Short bot speech bubble attached to a player card, or null when hidden.
+- `export interface TradePrefill` (L45) — Optional pre-populated fields when opening TradeModal from a quick-trade button.
+- `export type LogCategory = 'all' | 'trade' | 'rent' | 'build' | 'auction' | 'movement' | 'other'` (L56) — Category filter tab for ActivityLogDrawer entries.
+- `export interface OnlineHudContext` (L59) — Live online multiplayer room state and callbacks passed into HudOverlay.
+- `export interface OnlineLobbyProps` (L73) — Online multiplayer lobby state and room management callbacks passed into LobbyScreen.

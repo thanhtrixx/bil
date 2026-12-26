@@ -34,6 +34,7 @@ interface TradeModalProps {
   gameState: GameState;
   language: Language;
   proposerId: string;
+  localPlayerId?: string | null;
   prefill?: TradePrefill | null;
   lastRejectedPrefill?: TradePrefill | null;
   suppressIncoming?: boolean;
@@ -321,6 +322,7 @@ function TradeDraftBody({
   board: BoardConfig;
   language: Language;
   proposerId: string;
+  localPlayerId?: string | null;
   prefill?: TradePrefill | null;
   lastRejectedPrefill?: TradePrefill | null;
   onDispatch: CommandDispatch;
@@ -517,6 +519,7 @@ export function TradeModal({
   gameState,
   language,
   proposerId,
+  localPlayerId,
   prefill,
   lastRejectedPrefill,
   suppressIncoming = false,
@@ -544,6 +547,7 @@ export function TradeModal({
           gameState={gameState}
           board={board}
           language={language}
+          localPlayerId={localPlayerId}
           onCounterOffer={onCounterOffer}
           onDispatch={onDispatch}
         />

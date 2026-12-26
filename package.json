@@ -17,6 +17,7 @@
     "dead": "knip",
     "dup": "jscpd packages apps",
     "test:engine": "pnpm --filter @bil/engine test",
+    "test:worker": "pnpm --filter @bil/worker test",
     "test:visual": "playwright test",
     "check": "pnpm run catalog && pnpm run lint && pnpm run types && pnpm run arch && pnpm run dead && pnpm run dup && pnpm run test:engine",
     "check:ci": "pnpm run catalog:check && pnpm run lint:ci && pnpm run types && pnpm run arch && pnpm run dead && pnpm run dup && pnpm run test:engine",

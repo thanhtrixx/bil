@@ -8,15 +8,68 @@ import type { ActiveCardOverlay } from '../types';
 export interface CardRevealOverlayProps {
   card: ActiveCardOverlay;
   language: Language;
+  autoDismissMs?: number;
   onDismiss: () => void;
 }
 
+function BotCardToast({
+  card,
+  language,
+  onDismiss,
+}: {
+  card: NonNullable<ActiveCardOverlay>;
+  language: Language;
+  onDismiss: () => void;
+}) {
+  const t = useT(language);
+  const isChance = card.deck === 'chance';
+  return (
+    <div
+      data-testid="bot-card-toast"
+      className="pointer-events-auto fixed top-16 left-1/2 z-30 w-[min(92dvw,24rem)] -translate-x-1/2"
+    >
+      <div className="game-panel animate-fade-slide-down flex items-start gap-3 rounded-2xl border border-amber-300/60 px-3.5 py-2.5 shadow-xl">
+        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-200/60 bg-amber-500/20 text-amber-200">
+          <GameIcon name={isChance ? 'sparkle' : 'bank'} className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[10px] font-bold tracking-wider text-amber-300 uppercase">
+            {card.playerName} · {isChance ? t.cardChance : t.cardChest}
+          </div>
+          <p className="mt-0.5 text-xs leading-snug font-medium text-amber-50">
+            {card.text[language]}
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-label={t.cardDismiss}
+          onClick={onDismiss}
+          className="cursor-pointer rounded-lg p-1 text-amber-200/70 transition hover:bg-amber-400/15 hover:text-amber-50"
+        >
+          <GameIcon name="close" className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Fullscreen dismissible 3D-flipping reveal card for Chance and Community Chest draws. */
-export function CardRevealOverlay({ card, language, onDismiss }: CardRevealOverlayProps) {
+export function CardRevealOverlay({
+  card,
+  language,
+  autoDismissMs = 1700,
+  onDismiss,
+}: CardRevealOverlayProps) {
   const t = useT(language);
 
   useEffect(() => {
-    if (!card) return;
+    if (!card?.isBot) return;
+    const timer = window.setTimeout(onDismiss, autoDismissMs);
+    return () => window.clearTimeout(timer);
+  }, [card, autoDismissMs, onDismiss]);
+
+  useEffect(() => {
+    if (!card || card.isBot) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -28,6 +81,9 @@ export function CardRevealOverlay({ card, language, onDismiss }: CardRevealOverl
   }, [card, onDismiss]);
 
   if (!card) return null;
+  if (card.isBot) {
+    return <BotCardToast card={card} language={language} onDismiss={onDismiss} />;
+  }
 
   const isChance = card.deck === 'chance';
   const deckTitle = isChance ? t.cardChance : t.cardChest;

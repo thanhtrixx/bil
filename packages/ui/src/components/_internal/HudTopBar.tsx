@@ -273,6 +273,9 @@ export function HudToolbar({
   language,
   muted,
   speed,
+  showDiceRangePreview = false,
+  onToggleDiceRangePreview,
+  onRequestConcede,
   onCycleCamera,
   onCycleSpeed,
   onToggleMute,
@@ -290,6 +293,9 @@ export function HudToolbar({
   language: Language;
   muted: boolean;
   speed: AnimationSpeed;
+  showDiceRangePreview?: boolean;
+  onToggleDiceRangePreview?: () => void;
+  onRequestConcede?: () => void;
   onCycleCamera: () => void;
   onCycleSpeed: () => void;
   onToggleMute: () => void;
@@ -406,6 +412,30 @@ export function HudToolbar({
       >
         ?
       </ToolbarButton>
+
+      {onToggleDiceRangePreview && (
+        <ToolbarButton
+          testId="toggle-dice-preview-btn"
+          title={t.dicePreviewToggle}
+          ariaLabel={t.dicePreviewToggle}
+          onClick={fire('uiClick', onToggleDiceRangePreview)}
+          className={showDiceRangePreview ? 'text-amber-300 ring-1 ring-amber-400/50' : ''}
+        >
+          <GameIcon name="dice" className="h-3.5 w-3.5" />
+        </ToolbarButton>
+      )}
+
+      {onRequestConcede && (
+        <ToolbarButton
+          testId="concede-btn"
+          title={t.concedeBtn}
+          ariaLabel={t.concedeBtn}
+          onClick={fire('panelOpen', onRequestConcede)}
+          className="text-rose-300/85 hover:text-rose-200"
+        >
+          <GameIcon name="close" className="h-3.5 w-3.5" />
+        </ToolbarButton>
+      )}
 
       <ToolbarDivider />
 

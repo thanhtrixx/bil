@@ -2,6 +2,7 @@ import {
   type GameCommand,
   type GameState,
   getBoardConfig,
+  getUpcomingRentRisk,
   type Language,
   planUnmortgageAll,
 } from '@bil/engine';
@@ -31,6 +32,68 @@ interface PropertyManagerModalProps {
   onClose: () => void;
 }
 
+function PropertyManagerHeader({
+  bankHouses,
+  bankHotels,
+  currencySymbol,
+  cash,
+  maxRentRisk,
+  t,
+}: {
+  bankHouses: number;
+  bankHotels: number;
+  currencySymbol: string;
+  cash: number;
+  maxRentRisk: number;
+  t: ReturnType<typeof useT>;
+}) {
+  const isCashAtRisk = maxRentRisk > 0 && cash < maxRentRisk;
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/30 bg-gradient-to-r from-[#241a13] via-[#2f2218] to-[#241a13] px-3.5 py-2.5 text-xs text-amber-100 shadow-[inset_0_1px_0_rgba(254,243,199,0.12)]">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex items-center gap-1.5 font-bold text-amber-300">
+          <GameIcon name="bank" className="h-4 w-4" />
+          <span>{t.bankSupply}</span>
+        </span>
+        <span className="inline-flex items-center gap-1 tabular-nums">
+          <GameIcon name="house" className="h-3.5 w-3.5 text-emerald-400" />
+          <strong>{bankHouses}</strong> {t.housesLeft}
+        </span>
+        <span className="inline-flex items-center gap-1 tabular-nums">
+          <GameIcon name="hotel" className="h-3.5 w-3.5 text-rose-400" />
+          <strong>{bankHotels}</strong> {t.hotelsLeft}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {maxRentRisk > 0 && (
+          <span
+            data-testid="prop-cash-safety-badge"
+            title={`${t.propCashRiskDetail}: ${formatMoney(maxRentRisk, currencySymbol)}`}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+              isCashAtRisk
+                ? 'border-rose-400/60 bg-rose-950/70 text-rose-200'
+                : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+            }`}
+          >
+            <span>⚠ {t.propCashSafeWarning}:</span>
+            <span>{formatMoney(maxRentRisk, currencySymbol)}</span>
+          </span>
+        )}
+        <span className="flex items-center gap-1.5">
+          <span className="text-amber-200/70">{t.propCashLabel}:</span>
+          <span
+            data-testid="prop-manager-cash"
+            className="game-font-display text-sm font-extrabold text-amber-300 tabular-nums"
+          >
+            {currencySymbol}
+            {cash.toLocaleString()}
+          </span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /** Real estate deed ledger modal for building, selling, mortgaging, and unmortgaging owned properties. */
 export function PropertyManagerModal({
   open,
@@ -47,7 +110,7 @@ export function PropertyManagerModal({
   const t = useT(language);
   const [filter, setFilter] = useState<PropertyFilter>('all');
   const board = getBoardConfig(gameState.mapId);
-  const player = gameState.players.find((p) => p.id === playerId);
+  const cash = gameState.players.find((p) => p.id === playerId)?.cash ?? 0;
 
   const ownedEntries = Object.entries(gameState.properties)
     .filter(([, own]) => own.ownerId === playerId)
@@ -56,6 +119,7 @@ export function PropertyManagerModal({
   const filteredEntries = filterPropertyEntries(ownedEntries, filter, gameState, board, playerId);
   const groups = buildPropertyGroups(filteredEntries, gameState, board, playerId, t);
   const unmortgagePlan = planUnmortgageAll(gameState, board, playerId);
+  const rentRisk = getUpcomingRentRisk(gameState, board, playerId);
   const blockedTiles = new Set(gameState.tradeBlockedTiles?.[playerId] ?? []);
   const mutedProposers = Object.entries(gameState.mutedTradeProposers?.[playerId] ?? {}).filter(
     ([, until]) => until > gameState.turnNumber,
@@ -77,32 +141,14 @@ export function PropertyManagerModal({
 
   return (
     <ModalDialog open={open} title={t.manageProps} onClose={onClose} maxWidthClass="max-w-2xl">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/30 bg-gradient-to-r from-[#241a13] via-[#2f2218] to-[#241a13] px-3.5 py-2.5 text-xs text-amber-100 shadow-[inset_0_1px_0_rgba(254,243,199,0.12)]">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="flex items-center gap-1.5 font-bold text-amber-300">
-            <GameIcon name="bank" className="h-4 w-4" />
-            <span>{t.bankSupply}</span>
-          </span>
-          <span className="inline-flex items-center gap-1 tabular-nums">
-            <GameIcon name="house" className="h-3.5 w-3.5 text-emerald-400" />
-            <strong>{gameState.bankHouses}</strong> {t.housesLeft}
-          </span>
-          <span className="inline-flex items-center gap-1 tabular-nums">
-            <GameIcon name="hotel" className="h-3.5 w-3.5 text-rose-400" />
-            <strong>{gameState.bankHotels}</strong> {t.hotelsLeft}
-          </span>
-        </div>
-        <span className="flex items-center gap-1.5">
-          <span className="text-amber-200/70">{t.propCashLabel}:</span>
-          <span
-            data-testid="prop-manager-cash"
-            className="game-font-display text-sm font-extrabold text-amber-300 tabular-nums"
-          >
-            {board.currencySymbol}
-            {(player?.cash ?? 0).toLocaleString()}
-          </span>
-        </span>
-      </div>
+      <PropertyManagerHeader
+        bankHouses={gameState.bankHouses}
+        bankHotels={gameState.bankHotels}
+        currencySymbol={board.currencySymbol}
+        cash={cash}
+        maxRentRisk={rentRisk.maxRent}
+        t={t}
+      />
 
       {ownedEntries.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

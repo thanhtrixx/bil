@@ -2,7 +2,7 @@ import type { GameCommand } from '../../commands';
 import type { DomainEvent } from '../../events';
 import { rollDie, shuffleArray } from '../../rng';
 import { applyPassAuction, applyPlaceBid, startAuction } from '../../rules/auction';
-import { applyBankruptcy, applyDebtSettlement } from '../../rules/bankruptcy';
+import { applyBankruptcy, applyConcede, applyDebtSettlement } from '../../rules/bankruptcy';
 import {
   applyBuildHouse,
   applyMortgage,
@@ -122,6 +122,8 @@ export function handleNonActiveCommand(
       return applyDebtSettlement(state, cmd.playerId);
     case 'DECLARE_BANKRUPTCY':
       return applyBankruptcy(state, board, cmd.playerId);
+    case 'CONCEDE':
+      return applyConcede(state, board, cmd.playerId);
     case 'UPDATE_TRADE_PREFERENCES':
       return applyUpdateTradePreferences(state, cmd);
     case 'PROPOSE_TRADE': {
@@ -433,6 +435,7 @@ export function handleActivePlayerCommand(
         | 'PASS_AUCTION'
         | 'SETTLE_DEBT'
         | 'DECLARE_BANKRUPTCY'
+        | 'CONCEDE'
         | 'PROPOSE_TRADE'
         | 'ACCEPT_TRADE'
         | 'REJECT_TRADE'

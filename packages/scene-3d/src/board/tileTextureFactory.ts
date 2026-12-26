@@ -43,6 +43,99 @@ function drawWrappedText(
   return curY;
 }
 
+function traceDiamondOutline(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(0, 34);
+  ctx.lineTo(-34, -4);
+  ctx.lineTo(-20, -26);
+  ctx.lineTo(20, -26);
+  ctx.lineTo(34, -4);
+  ctx.closePath();
+}
+
+function drawDiamondIcon(ctx: CanvasRenderingContext2D): void {
+  traceDiamondOutline(ctx);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(-20, -26);
+  ctx.lineTo(20, -26);
+  ctx.lineTo(12, -4);
+  ctx.lineTo(-12, -4);
+  ctx.closePath();
+  ctx.fillStyle = '#bae6fd';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(-12, -4);
+  ctx.lineTo(12, -4);
+  ctx.lineTo(0, 34);
+  ctx.closePath();
+  ctx.fillStyle = '#0284c7';
+  ctx.fill();
+
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3;
+  traceDiamondOutline(ctx);
+  ctx.moveTo(-34, -4);
+  ctx.lineTo(34, -4);
+  ctx.stroke();
+}
+
+function drawCardstockBase(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  tileIndex: number,
+): void {
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#fbf8ef');
+  grad.addColorStop(1, '#f0e9d7');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Fine deterministic linen paper micro-grain
+  let s = (tileIndex * 2654435761 + 1013904223) >>> 0;
+  for (let i = 0; i < 160; i++) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    const px = (s % (w - 16)) + 8;
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    const py = (s % (h - 16)) + 8;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(140, 122, 92, 0.08)' : 'rgba(255, 255, 255, 0.22)';
+    ctx.fillRect(px, py, 3, 1.5);
+  }
+
+  // Outer crisp slate frame + inner warm gilt hairline
+  ctx.strokeStyle = '#293548';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, w - 8, h - 8);
+
+  ctx.strokeStyle = 'rgba(180, 152, 102, 0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(10, 10, w - 20, h - 20);
+}
+
+function drawStreetBanner(ctx: CanvasRenderingContext2D, w: number, groupHex: string): void {
+  const bannerH = 82;
+  ctx.fillStyle = groupHex;
+  ctx.fillRect(6, 6, w - 12, bannerH);
+
+  const sheen = ctx.createLinearGradient(0, 6, 0, 6 + bannerH);
+  sheen.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+  sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0.04)');
+  sheen.addColorStop(1, 'rgba(0, 0, 0, 0.16)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(6, 6, w - 12, bannerH);
+
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(6, 6 + bannerH);
+  ctx.lineTo(w - 6, 6 + bannerH);
+  ctx.stroke();
+}
+
 function drawTileIcon(
   ctx: CanvasRenderingContext2D,
   tile: TileConfig,
@@ -127,9 +220,7 @@ function drawTileIcon(
       ctx.fillRect(-10, 20, 20, 12);
       break;
     case 'tax':
-      ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 42px sans-serif';
-      ctx.fillText('💎', 0, 0);
+      drawDiamondIcon(ctx);
       break;
     default:
       break;
@@ -154,26 +245,10 @@ function drawTileCell(
   ctx.clip();
 
   const isCorner = tile.index % 10 === 0;
-
-  // Warm ivory card stock background
-  ctx.fillStyle = '#f7f3e8';
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle inner border
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(4, 4, w - 8, h - 8);
+  drawCardstockBase(ctx, w, h, tile.index);
 
   if (tile.kind === 'street') {
-    const bannerH = 82;
-    ctx.fillStyle = COLOR_GROUP_HEX[tile.group];
-    ctx.fillRect(6, 6, w - 12, bannerH);
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(6, 6 + bannerH);
-    ctx.lineTo(w - 6, 6 + bannerH);
-    ctx.stroke();
+    drawStreetBanner(ctx, w, COLOR_GROUP_HEX[tile.group]);
 
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
@@ -217,6 +292,7 @@ function drawTileCell(
   ctx.restore();
 }
 
+/** Computes normalized UV coordinates for a single tile cell in the 40-tile atlas. */
 export function getTileAtlasUV(tileIndex: number): {
   u0: number;
   v0: number;
@@ -236,6 +312,7 @@ export function getTileAtlasUV(tileIndex: number): {
   return { u0, v0, u1, v1 };
 }
 
+/** Generates and caches the 2048x2048 40-tile cardstock texture atlas for the active map and language. */
 export function getTileAtlasTexture(mapId: MapId, lang: Language): THREE.CanvasTexture {
   const key = `${mapId}:${lang}`;
   const existing = atlasCache.get(key);
@@ -259,12 +336,13 @@ export function getTileAtlasTexture(mapId: MapId, lang: Language): THREE.CanvasT
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   texture.needsUpdate = true;
   atlasCache.set(key, texture);
   return texture;
 }
 
+/** Disposes cached tile atlas textures except an optional active cache key. */
 export function disposeUnusedTileTextures(keepKey?: string): void {
   for (const [key, tex] of atlasCache.entries()) {
     if (key === keepKey) continue;

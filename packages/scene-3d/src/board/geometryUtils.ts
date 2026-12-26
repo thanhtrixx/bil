@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
+/** Supported primitive shapes for procedural multi-part geometry assembly. */
 export type PrimitiveKind = 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'octahedron';
 
+/** Single transformed and colored primitive part for merging into one draw call. */
 export interface ColoredPart {
   kind: PrimitiveKind;
   args?: number[];
@@ -121,6 +123,7 @@ function fillVertexColors(
   }
 }
 
+/** Merges multiple colored procedural primitives into a single vertex-colored BufferGeometry. */
 export function mergeColoredParts(parts: ColoredPart[]): THREE.BufferGeometry {
   if (parts.length === 0) return createEmptyColoredGeometry();
 
@@ -152,4 +155,42 @@ export function mergeColoredParts(parts: ColoredPart[]): THREE.BufferGeometry {
   merged.setAttribute('color', new THREE.BufferAttribute(outCol, 3));
   merged.computeBoundingSphere();
   return merged;
+}
+
+/** Creates a smoothly beveled box preserving the 6 BoxGeometry face material groups and UVs. */
+export function createBeveledBoxGeometry(
+  width: number,
+  height: number,
+  depth: number,
+  radius: number,
+  segments = 4,
+): THREE.BufferGeometry {
+  const geo = new THREE.BoxGeometry(width, height, depth, segments, segments, segments);
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const hw = width / 2 - radius;
+  const hh = height / 2 - radius;
+  const hd = depth / 2 - radius;
+  const v = new THREE.Vector3();
+  const clamped = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    clamped.set(
+      THREE.MathUtils.clamp(v.x, -hw, hw),
+      THREE.MathUtils.clamp(v.y, -hh, hh),
+      THREE.MathUtils.clamp(v.z, -hd, hd),
+    );
+    dir.subVectors(v, clamped);
+    if (dir.lengthSq() > 1e-8) {
+      dir.normalize().multiplyScalar(radius);
+      v.copy(clamped).add(dir);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+  }
+
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
 }

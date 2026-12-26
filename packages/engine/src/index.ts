@@ -1,7 +1,12 @@
 // --- Domain Types, Constants & Validation Schemas ---
 
 // --- Bot, Session Transport & Invariants ---
-export { chooseBotCommand, evaluateBotTradeDecision } from './bot/botAgent';
+export {
+  chooseBotCommand,
+  evaluateBotTradeDecision,
+  isBotOnlyAuction,
+  resolveBotOnlyAuction,
+} from './bot/botAgent';
 
 // --- Commands & Domain Events ---
 export { type GameCommand, GameCommandSchema, type GameCommandType } from './commands';
@@ -9,6 +14,20 @@ export type { DomainEvent } from './events';
 export { assertGameInvariants } from './invariants';
 // --- Boards & Maps ---
 export { getBoardConfig, MAPS } from './maps';
+export {
+  type ClientWsMessage,
+  ClientWsMessageSchema,
+  OnlineEmoteIdSchema,
+  ROOM_CODE_ALPHABET,
+  RoomCodeSchema,
+  type RoomSeat,
+  RoomSeatSchema,
+  type RoomSnapshot,
+  RoomSnapshotSchema,
+  redactStateForClient,
+  type ServerWsMessage,
+  ServerWsMessageSchema,
+} from './multiplayer';
 // --- Reducer & Legal Action Queries ---
 export {
   type ApplyCommandResult,
@@ -49,6 +68,7 @@ export {
 // --- Pure Domain Queries & Validators ---
 export {
   calculateNetWorth,
+  getActingPlayerId,
   getGroupTiles,
   getOwnership,
   getPlayer,

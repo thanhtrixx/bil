@@ -2,10 +2,12 @@ import {
   type DomainEvent,
   type GameCommand,
   type GameState,
+  getActingPlayerId,
   getBoardConfig,
   getBuildableTiles,
   getDiceRangePreview,
   getLegalCommandTypes,
+  isBotOnlyAuction,
   type Language,
   type PlayerState,
 } from '@bil/engine';
@@ -13,11 +15,24 @@ import type { AnimationSpeed, QualityTier } from '@bil/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../i18n/translations';
 import { GameIcon } from '../primitives';
-import type { ActiveBanner, ActiveCardOverlay, BotChatterBubble, TradePrefill } from '../types';
+import type {
+  ActiveBanner,
+  ActiveCardOverlay,
+  BotChatterBubble,
+  OnlineHudContext,
+  TradePrefill,
+} from '../types';
 import { HudActionDock } from './_internal/HudActionDock';
 import { HudGameOverModal } from './_internal/HudGameOverModal';
 import { HudPlayerRoster, HudToolbar } from './_internal/HudTopBar';
 import { IncomingTradeToast } from './_internal/IncomingTradeToast';
+import {
+  ConnectionStatusBadge,
+  OnlineEmoteBar,
+  PassAndPlayGatePrompt,
+  ResumeControlBanner,
+  TurnCountdownBadge,
+} from './_internal/OnlineHudParts';
 import type { CommandDispatch } from './_internal/propertyActions';
 import {
   type ToggleableModalKind,
@@ -72,6 +87,11 @@ export interface HudOverlayProps {
   autoEndTurn?: boolean;
   nonBlockingTrades?: boolean;
   showDiceRangePreview?: boolean;
+  passAndPlayGate?: boolean;
+  online?: OnlineHudContext | null;
+  onRematch?: () => void;
+  onFastResolveBotAuction?: () => void;
+  onToggleDiceRangePreview?: () => void;
   onUiSound?: (id: HudSoundCue) => void;
   onBackToLobby: () => void;
 }
@@ -83,25 +103,33 @@ const MANAGEABLE_PHASES = new Set<GameState['phase']>([
   'DEBT_RESOLUTION',
 ]);
 
+const BOT_CARD_DISMISS_MS: Record<AnimationSpeed, number> = {
+  normal: 1700,
+  fast: 800,
+  instant: 600,
+};
+
 function getActingPlayer(gameState: GameState): {
   activePlayer: PlayerState;
   actingPlayer: PlayerState;
 } {
   const activePlayer = gameState.players[gameState.activePlayerIndex]!;
-  const actingId =
-    gameState.phase === 'DEBT_RESOLUTION' && gameState.pendingDebt
-      ? gameState.pendingDebt.debtorId
-      : activePlayer.id;
+  const actingId = getActingPlayerId(gameState) ?? activePlayer.id;
   const actingPlayer = gameState.players.find((p) => p.id === actingId) ?? activePlayer;
   return { activePlayer, actingPlayer };
 }
 
+type ConfirmActionKind = 'bankruptcy' | 'backToLobby' | 'concede' | null;
+
 function getConfirmCopy(
-  confirmAction: 'bankruptcy' | 'backToLobby' | null,
+  confirmAction: ConfirmActionKind,
   t: ReturnType<typeof useT>,
 ): { title: string; message: string } {
   if (confirmAction === 'bankruptcy') {
     return { title: t.confirmBankruptcyTitle, message: t.confirmBankruptcyBody };
+  }
+  if (confirmAction === 'concede') {
+    return { title: t.confirmConcedeTitle, message: t.confirmConcedeBody };
   }
   return { title: t.confirmBackToLobbyTitle, message: t.confirmBackToLobbyBody };
 }
@@ -317,10 +345,91 @@ function runBatchCommands(
   for (const c of cmds) onDispatch(c);
 }
 
+function resolveIsLocalTurn(
+  actingPlayer: PlayerState,
+  online: OnlineHudContext | null | undefined,
+): boolean {
+  if (!online) return !actingPlayer.isBot;
+  return actingPlayer.id === online.localPlayerId && !online.isBotTakeover;
+}
+
+function OnlineHudStatusStrip({
+  online,
+  actingPlayerId,
+  players,
+  language,
+}: {
+  online: OnlineHudContext | null | undefined;
+  actingPlayerId: string;
+  players: readonly PlayerState[];
+  language: Language;
+}) {
+  if (!online) return null;
+  return (
+    <>
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <ConnectionStatusBadge
+            roomCode={online.roomCode}
+            status={online.connectionStatus}
+            language={language}
+          />
+          <TurnCountdownBadge
+            turnDeadlineMs={online.turnDeadlineMs}
+            canExtend={actingPlayerId === online.localPlayerId && !online.timerExtendedThisTurn}
+            language={language}
+            onExtend={online.onExtendTimer}
+          />
+        </div>
+        <OnlineEmoteBar online={online} players={players} language={language} />
+      </div>
+      {online.isBotTakeover && (
+        <div className="mt-1.5">
+          <ResumeControlBanner language={language} onResumeControl={online.onResumeControl} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function isLocalTradeParticipant(
+  pending: GameState['pendingTrade'],
+  online: OnlineHudContext | null | undefined,
+): boolean {
+  if (!pending) return false;
+  if (!online) return true;
+  return (
+    pending.toPlayerId === online.localPlayerId || pending.fromPlayerId === online.localPlayerId
+  );
+}
+
+function hasBlockingOverlay(opts: {
+  showTradeModal: boolean;
+  isTradeParticipant: boolean;
+  showNonBlockingToast: boolean;
+  showDebtModal: boolean;
+  portfolioPlayerId: string | null;
+  confirmAction: ConfirmActionKind;
+  phase: GameState['phase'];
+  activeCard: ActiveCardOverlay;
+}): boolean {
+  return (
+    opts.showTradeModal ||
+    (opts.isTradeParticipant && !opts.showNonBlockingToast) ||
+    opts.showDebtModal ||
+    opts.portfolioPlayerId !== null ||
+    opts.confirmAction !== null ||
+    opts.phase === 'AUCTION' ||
+    Boolean(opts.activeCard && !opts.activeCard.isBot)
+  );
+}
+
 function computeHudOverlayFlags(opts: {
   gameState: GameState;
   actingPlayer: PlayerState;
   isAnimating: boolean;
+  online?: OnlineHudContext | null;
+  needsPassAndPlayAck: boolean;
   nonBlockingTrades: boolean;
   forceInspectIncomingTrade: boolean;
   showTradeModal: boolean;
@@ -329,7 +438,7 @@ function computeHudOverlayFlags(opts: {
   showRulesModal: boolean;
   showLogDrawer: boolean;
   portfolioPlayerId: string | null;
-  confirmAction: 'bankruptcy' | 'backToLobby' | null;
+  confirmAction: ConfirmActionKind;
   activeCard: ActiveCardOverlay;
   showDiceRangePreview: boolean;
   hoveringRollDice: boolean;
@@ -340,36 +449,41 @@ function computeHudOverlayFlags(opts: {
   turnPhaseKey: string;
   buildableCount: number;
 }) {
-  const { gameState, actingPlayer } = opts;
+  const { gameState, actingPlayer, online } = opts;
   const pendingIncoming = gameState.pendingTrade;
+  const isTradeParticipant = isLocalTradeParticipant(pendingIncoming, online);
   const incomingFromBot = Boolean(
     pendingIncoming && gameState.players.find((p) => p.id === pendingIncoming.fromPlayerId)?.isBot,
   );
   const showNonBlockingToast =
-    Boolean(pendingIncoming) &&
+    isTradeParticipant &&
     opts.nonBlockingTrades &&
     incomingFromBot &&
     !opts.forceInspectIncomingTrade &&
     !opts.showTradeModal;
 
-  const isBlockingModalOpen =
-    opts.showTradeModal ||
-    (pendingIncoming !== null && !showNonBlockingToast) ||
-    opts.showDebtModal ||
-    opts.portfolioPlayerId !== null ||
-    opts.confirmAction !== null ||
-    gameState.phase === 'AUCTION' ||
-    opts.activeCard !== null;
+  const isBlockingModalOpen = hasBlockingOverlay({
+    showTradeModal: opts.showTradeModal,
+    isTradeParticipant,
+    showNonBlockingToast,
+    showDebtModal: opts.showDebtModal,
+    portfolioPlayerId: opts.portfolioPlayerId,
+    confirmAction: opts.confirmAction,
+    phase: gameState.phase,
+    activeCard: opts.activeCard,
+  });
 
-  const canHumanAct = !actingPlayer.isBot && !opts.isAnimating;
+  const isLocalTurn = resolveIsLocalTurn(actingPlayer, online);
+  const canHumanAct = isLocalTurn && !opts.isAnimating && !opts.needsPassAndPlayAck;
   const isAnyModalOpen =
     isBlockingModalOpen || opts.showPropsModal || opts.showRulesModal || opts.showLogDrawer;
 
   return {
     canHumanAct,
-    canManageProps: !actingPlayer.isBot && MANAGEABLE_PHASES.has(gameState.phase),
+    canManageProps: isLocalTurn && MANAGEABLE_PHASES.has(gameState.phase),
     pendingIncoming,
     showNonBlockingToast,
+    suppressIncomingTrade: showNonBlockingToast || !isTradeParticipant,
     isBlockingModalOpen,
     isAnyModalOpen,
     dicePreviewActive:
@@ -383,6 +497,65 @@ function computeHudOverlayFlags(opts: {
       opts.buildableCount === 0 &&
       !isAnyModalOpen,
   };
+}
+
+function computePassAndPlayTurnKey(opts: {
+  online: OnlineHudContext | null;
+  passAndPlayGate: boolean;
+  activePlayer: PlayerState;
+  gameState: GameState;
+  ackTurnKey: string | null;
+}): { turnKey: string; needsAck: boolean } {
+  const turnKey = `${opts.gameState.seed}:${opts.gameState.turnNumber}:${opts.activePlayer.id}`;
+  if (opts.online || !opts.passAndPlayGate || opts.activePlayer.isBot) {
+    return { turnKey, needsAck: false };
+  }
+  if (opts.gameState.phase === 'GAME_OVER') {
+    return { turnKey, needsAck: false };
+  }
+  const activeHumans = opts.gameState.players.filter((p) => !p.isBot && !p.bankrupt).length;
+  return { turnKey, needsAck: activeHumans >= 2 && opts.ackTurnKey !== turnKey };
+}
+
+function canPlayerConcede(gameState: GameState, localPlayerId: string): boolean {
+  if (gameState.phase === 'GAME_OVER' || gameState.phase === 'AUCTION') return false;
+  const p = gameState.players.find((item) => item.id === localPlayerId);
+  return Boolean(p && !p.isBot && !p.bankrupt);
+}
+
+function executeConfirmAction(opts: {
+  action: ConfirmActionKind;
+  actingPlayerId: string;
+  localPlayerId: string;
+  onDispatch: CommandDispatch;
+  onBackToLobby: () => void;
+}): void {
+  if (opts.action === 'bankruptcy') {
+    opts.onDispatch({ type: 'DECLARE_BANKRUPTCY', playerId: opts.actingPlayerId });
+  } else if (opts.action === 'concede') {
+    opts.onDispatch({ type: 'CONCEDE', playerId: opts.localPlayerId });
+  } else if (opts.action === 'backToLobby') {
+    opts.onBackToLobby();
+  }
+}
+
+function getWaitingLabel(
+  online: OnlineHudContext | null,
+  actingPlayer: PlayerState,
+  t: ReturnType<typeof useT>,
+): string | undefined {
+  if (!online || actingPlayer.id === online.localPlayerId) return undefined;
+  return `${t.onlineWaitingForPlayer} ${actingPlayer.name}`;
+}
+
+const NOOP = () => {};
+
+function getLocalBuildableCount(
+  gameState: GameState,
+  actingPlayer: PlayerState,
+  localPlayerId: string,
+): number {
+  return actingPlayer.isBot ? 0 : getBuildableTiles(gameState, localPlayerId).length;
 }
 
 /** In-game HUD overlay wiring top bar, player plaques, action console, event ticker, and game modals. */
@@ -417,6 +590,11 @@ export function HudOverlay({
   autoEndTurn = false,
   nonBlockingTrades = false,
   showDiceRangePreview = false,
+  passAndPlayGate = false,
+  online = null,
+  onRematch,
+  onFastResolveBotAuction,
+  onToggleDiceRangePreview,
   onUiSound,
   onBackToLobby,
 }: HudOverlayProps) {
@@ -431,20 +609,28 @@ export function HudOverlay({
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showLogDrawer, setShowLogDrawer] = useState(false);
   const [portfolioPlayerId, setPortfolioPlayerId] = useState<string | null>(null);
-  const [confirmAction, setConfirmAction] = useState<'bankruptcy' | 'backToLobby' | null>(null);
+  const [confirmAction, setConfirmAction] = useState<ConfirmActionKind>(null);
   const [viewBoardOnGameOver, setViewBoardOnGameOver] = useState(false);
+  const [ackTurnKey, setAckTurnKey] = useState<string | null>(null);
 
   const board = getBoardConfig(gameState.mapId);
   const { activePlayer, actingPlayer } = getActingPlayer(gameState);
+  const localPlayerId = online?.localPlayerId ?? actingPlayer.id;
   const legal = useMemo(
     () => new Set(getLegalCommandTypes(gameState, actingPlayer.id)),
     [gameState, actingPlayer.id],
   );
 
+  const { turnKey: passAndPlayTurnKey, needsAck: needsPassAndPlayAck } = computePassAndPlayTurnKey({
+    online,
+    passAndPlayGate,
+    activePlayer,
+    gameState,
+    ackTurnKey,
+  });
+
   const currentTile = board.tiles[activePlayer.position];
-  const buildableCount = actingPlayer.isBot
-    ? 0
-    : getBuildableTiles(gameState, actingPlayer.id).length;
+  const buildableCount = getLocalBuildableCount(gameState, actingPlayer, localPlayerId);
 
   const turnPhaseKey = `${gameState.turnNumber}:${gameState.phase}:${actingPlayer.id}`;
   const {
@@ -452,6 +638,7 @@ export function HudOverlay({
     canManageProps,
     pendingIncoming,
     showNonBlockingToast,
+    suppressIncomingTrade,
     isBlockingModalOpen,
     isAnyModalOpen,
     dicePreviewActive,
@@ -460,6 +647,8 @@ export function HudOverlay({
     gameState,
     actingPlayer,
     isAnimating,
+    online,
+    needsPassAndPlayAck,
     nonBlockingTrades,
     forceInspectIncomingTrade,
     showTradeModal,
@@ -551,12 +740,17 @@ export function HudOverlay({
   const handleConfirm = () => {
     const action = confirmAction;
     setConfirmAction(null);
-    if (action === 'bankruptcy') {
-      onDispatch({ type: 'DECLARE_BANKRUPTCY', playerId: actingPlayer.id });
-    } else if (action === 'backToLobby') {
-      onBackToLobby();
-    }
+    executeConfirmAction({
+      action,
+      actingPlayerId: actingPlayer.id,
+      localPlayerId,
+      onDispatch,
+      onBackToLobby,
+    });
   };
+
+  const canConcede = canPlayerConcede(gameState, localPlayerId);
+  const waitingLabel = getWaitingLabel(online, actingPlayer, t);
 
   const openLogDrawer = () => {
     onUiSound?.('panelOpen');
@@ -582,6 +776,9 @@ export function HudOverlay({
           language={language}
           muted={muted}
           speed={speed}
+          showDiceRangePreview={showDiceRangePreview}
+          onToggleDiceRangePreview={onToggleDiceRangePreview}
+          onRequestConcede={canConcede ? () => setConfirmAction('concede') : undefined}
           onCycleCamera={onCycleCamera}
           onCycleSpeed={onCycleSpeed}
           onToggleMute={onToggleMute}
@@ -595,6 +792,13 @@ export function HudOverlay({
           onUiSound={onUiSound}
         />
       </div>
+
+      <OnlineHudStatusStrip
+        online={online}
+        actingPlayerId={actingPlayer.id}
+        players={gameState.players}
+        language={language}
+      />
 
       {/* Middle Floating Side Inspector */}
       <div className="flex flex-1 items-center justify-start py-2">
@@ -630,29 +834,38 @@ export function HudOverlay({
         </div>
       )}
 
-      <HudActionDock
-        gameState={gameState}
-        language={language}
-        botChatter={botChatter}
-        actingPlayer={actingPlayer}
-        currentTile={currentTile}
-        canHumanAct={canHumanAct}
-        canManageProps={canManageProps}
-        buildableCount={buildableCount}
-        autoEndTurnSecondsLeft={autoEndSecondsLeft}
-        legal={legal}
-        viewBoardOnGameOver={viewBoardOnGameOver}
-        onShowGameOverSummary={() => setViewBoardOnGameOver(false)}
-        onBackToLobby={onBackToLobby}
-        onDispatch={onDispatch}
-        onOpenProps={() => setShowPropsModal(true)}
-        onOpenTrade={() => setShowTradeModal(true)}
-        onOpenDebtAssistant={() => setShowDebtModal(true)}
-        onCancelAutoEndTurn={() => setCancelledTurnKey(turnPhaseKey)}
-        onHoverRollDice={setHoveringRollDice}
-        onRequestBankruptcy={() => setConfirmAction('bankruptcy')}
-        onUiSound={onUiSound}
-      />
+      {needsPassAndPlayAck ? (
+        <PassAndPlayGatePrompt
+          player={activePlayer}
+          language={language}
+          onReady={() => setAckTurnKey(passAndPlayTurnKey)}
+        />
+      ) : (
+        <HudActionDock
+          gameState={gameState}
+          language={language}
+          botChatter={botChatter}
+          actingPlayer={actingPlayer}
+          currentTile={currentTile}
+          canHumanAct={canHumanAct}
+          waitingLabel={waitingLabel}
+          canManageProps={canManageProps}
+          buildableCount={buildableCount}
+          autoEndTurnSecondsLeft={autoEndSecondsLeft}
+          legal={legal}
+          viewBoardOnGameOver={viewBoardOnGameOver}
+          onShowGameOverSummary={() => setViewBoardOnGameOver(false)}
+          onBackToLobby={onBackToLobby}
+          onDispatch={onDispatch}
+          onOpenProps={() => setShowPropsModal(true)}
+          onOpenTrade={() => setShowTradeModal(true)}
+          onOpenDebtAssistant={() => setShowDebtModal(true)}
+          onCancelAutoEndTurn={() => setCancelledTurnKey(turnPhaseKey)}
+          onHoverRollDice={setHoveringRollDice}
+          onRequestBankruptcy={() => setConfirmAction('bankruptcy')}
+          onUiSound={onUiSound}
+        />
+      )}
 
       {/* Sleek Single-Line Desktop Event Ticker Pill */}
       <button
@@ -669,16 +882,24 @@ export function HudOverlay({
       <CardRevealOverlay
         card={activeCard}
         language={language}
-        onDismiss={onDismissCard ?? (() => {})}
+        autoDismissMs={BOT_CARD_DISMISS_MS[speed]}
+        onDismiss={onDismissCard ?? NOOP}
       />
 
-      <AuctionModal gameState={gameState} language={language} onDispatch={onDispatch} />
+      <AuctionModal
+        gameState={gameState}
+        language={language}
+        localPlayerId={online?.localPlayerId}
+        canFastResolveBots={isBotOnlyAuction(gameState)}
+        onFastResolveBots={onFastResolveBotAuction}
+        onDispatch={onDispatch}
+      />
 
       <PropertyManagerModal
         open={showPropsModal}
         gameState={gameState}
         language={language}
-        playerId={actingPlayer.id}
+        playerId={localPlayerId}
         canUndo={canUndo}
         onUndo={onUndo}
         onFocusTile={onFocusTile}
@@ -713,10 +934,11 @@ export function HudOverlay({
         open={showTradeModal}
         gameState={gameState}
         language={language}
-        proposerId={actingPlayer.id}
+        proposerId={localPlayerId}
+        localPlayerId={online?.localPlayerId}
         prefill={tradePrefill}
         lastRejectedPrefill={lastRejectedPrefill}
-        suppressIncoming={showNonBlockingToast}
+        suppressIncoming={suppressIncomingTrade}
         onCounterOffer={(nextPrefill) => {
           setTradePrefill(nextPrefill);
           setShowTradeModal(true);
@@ -787,6 +1009,7 @@ export function HudOverlay({
         language={language}
         onViewBoard={() => setViewBoardOnGameOver(true)}
         onPlayAgain={onBackToLobby}
+        onRematch={onRematch}
       />
     </div>
   );

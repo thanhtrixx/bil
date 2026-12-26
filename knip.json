@@ -9,6 +9,9 @@
       "entry": ["src/main.tsx"],
       "project": ["src/**/*.{ts,tsx,css}"]
     },
+    "apps/worker": {
+      "project": ["src/**/*.ts"]
+    },
     "packages/shared": {
       "project": ["src/**/*.ts"]
     },

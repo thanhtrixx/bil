@@ -461,6 +461,7 @@ function ActiveActionBar(
     language: Language;
     actingPlayer: PlayerState;
     canHumanAct: boolean;
+    waitingLabel?: string;
     canManageProps: boolean;
     buildableCount: number;
     autoEndTurnSecondsLeft?: number | null;
@@ -472,6 +473,7 @@ function ActiveActionBar(
     language,
     actingPlayer,
     canHumanAct,
+    waitingLabel,
     canManageProps,
     buildableCount,
     autoEndTurnSecondsLeft,
@@ -479,7 +481,10 @@ function ActiveActionBar(
     ...callbacks
   } = props;
   const t = useT(language);
-  const isWaitingForBot = !canHumanAct && gameState.phase !== 'GAME_OVER';
+  const isWaiting = !canHumanAct && gameState.phase !== 'GAME_OVER';
+  const fallbackWait = actingPlayer.isBot
+    ? `${t.botThinking} (${actingPlayer.name})`
+    : (waitingLabel ?? '...');
 
   return (
     <div className="game-panel flex flex-wrap items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5">
@@ -494,9 +499,9 @@ function ActiveActionBar(
         </div>
       )}
 
-      {isWaitingForBot ? (
+      {isWaiting ? (
         <span className="game-font-display px-3 py-1.5 text-xs font-semibold text-amber-100/80">
-          {actingPlayer.isBot ? `${t.botThinking} (${actingPlayer.name})` : '...'}
+          {fallbackWait}
         </span>
       ) : (
         <TurnActionButtons
@@ -549,6 +554,7 @@ export function HudActionDock(
     actingPlayer: PlayerState;
     currentTile: TileConfig | undefined;
     canHumanAct: boolean;
+    waitingLabel?: string;
     canManageProps: boolean;
     buildableCount: number;
     autoEndTurnSecondsLeft?: number | null;
@@ -565,6 +571,7 @@ export function HudActionDock(
     actingPlayer,
     currentTile,
     canHumanAct,
+    waitingLabel,
     canManageProps,
     buildableCount,
     autoEndTurnSecondsLeft,
@@ -636,14 +643,13 @@ export function HudActionDock(
           language={language}
           actingPlayer={actingPlayer}
           canHumanAct={canHumanAct}
+          waitingLabel={waitingLabel}
           canManageProps={canManageProps}
           buildableCount={buildableCount}
           autoEndTurnSecondsLeft={autoEndTurnSecondsLeft}
           legal={legal}
           {...callbacks}
-          onOpenDebtAssistant={
-            debt && !actingPlayer.isBot ? callbacks.onOpenDebtAssistant : undefined
-          }
+          onOpenDebtAssistant={debt && canHumanAct ? callbacks.onOpenDebtAssistant : undefined}
         />
       )}
     </div>

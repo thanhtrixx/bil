@@ -1,5 +1,5 @@
-import type { GameState, Language } from '@bil/engine';
-import { useThree } from '@react-three/fiber';
+import { type GameState, getBoardConfig, type Language } from '@bil/engine';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
@@ -8,6 +8,13 @@ import {
   getTileTransform,
   TILE_SURFACE_Y,
 } from './boardLayout';
+import { createMonopolyGlowMaterial, createTileGlowMaterial } from './glowShaders';
+import {
+  disposeProceduralTextures,
+  getBaizeFeltTextures,
+  getContactShadowTexture,
+  getWalnutWoodTextures,
+} from './proceduralTextureFactory';
 import {
   disposeUnusedTileTextures,
   getTileAtlasTexture,
@@ -26,6 +33,7 @@ interface BoardMeshProps {
 
 const MAX_MORTGAGED = 28;
 const MAX_HIGHLIGHTED = 40;
+const MAX_MONOPOLY_TILES = 28;
 
 function createMergedTilesGeometry(): THREE.BufferGeometry {
   const tileCount = 40;
@@ -85,81 +93,32 @@ function createMergedTilesGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-function createTileBorderGeometry(): THREE.BufferGeometry {
-  const o = 0.5;
-  const b = 0.045;
-  const i = o - b;
-
-  // 8 vertices on the XZ plane (y = 0): 4 outer corners + 4 inner corners
-  const positions = new Float32Array([
-    -o,
-    0,
-    -o, // 0: outer TL
-    o,
-    0,
-    -o, // 1: outer TR
-    o,
-    0,
-    o, // 2: outer BR
-    -o,
-    0,
-    o, // 3: outer BL
-    -i,
-    0,
-    -i, // 4: inner TL
-    i,
-    0,
-    -i, // 5: inner TR
-    i,
-    0,
-    i, // 6: inner BR
-    -i,
-    0,
-    i, // 7: inner BL
-  ]);
-
-  const normals = new Float32Array(8 * 3);
-  for (let v = 0; v < 8; v++) {
-    normals[v * 3 + 1] = 1;
+function groupStreetTileIndices(mapId: GameState['mapId']): Map<string, number[]> {
+  const byGroup = new Map<string, number[]>();
+  for (const tile of getBoardConfig(mapId).tiles) {
+    if (tile.kind !== 'street') continue;
+    const list = byGroup.get(tile.group) ?? [];
+    list.push(tile.index);
+    byGroup.set(tile.group, list);
   }
-
-  // 4 non-overlapping edge quads (8 CCW triangles facing +Y)
-  const indices = [
-    0,
-    4,
-    1,
-    1,
-    4,
-    5, // top
-    1,
-    5,
-    2,
-    2,
-    5,
-    6, // right
-    2,
-    6,
-    3,
-    3,
-    6,
-    7, // bottom
-    3,
-    7,
-    0,
-    0,
-    7,
-    4, // left
-  ];
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-  geo.setIndex(indices);
-  geo.computeBoundingSphere();
-  return geo;
+  return byGroup;
 }
 
-function TileHighlightRing({
+function getCompletedMonopolyTileIndices(gameState: GameState): number[] {
+  const result: number[] = [];
+  for (const indices of groupStreetTileIndices(gameState.mapId).values()) {
+    const ownerId = gameState.properties[indices[0]!]?.ownerId;
+    if (!ownerId) continue;
+    const activeSet = indices.every(
+      (idx) =>
+        gameState.properties[idx]?.ownerId === ownerId && !gameState.properties[idx]?.mortgaged,
+    );
+    if (activeSet) result.push(...indices);
+  }
+  return result;
+}
+
+function TileGlowHighlight({
   tileIndex,
   color,
   geometry,
@@ -169,16 +128,26 @@ function TileHighlightRing({
   geometry: THREE.BufferGeometry;
 }) {
   const t = getTileTransform(tileIndex);
+  const material = useMemo(() => createTileGlowMaterial(color, 1.0), [color]);
+
+  useEffect(() => {
+    return () => {
+      material.dispose();
+    };
+  }, [material]);
+
+  useFrame(({ clock }) => {
+    material.uniforms.uTime!.value = clock.elapsedTime;
+  });
 
   return (
     <mesh
       geometry={geometry}
-      position={[t.position[0], TILE_SURFACE_Y + 0.015, t.position[2]]}
-      rotation={[0, t.rotationY, 0]}
-      scale={[t.width, 1, t.depth]}
-    >
-      <meshBasicMaterial color={color} transparent opacity={0.9} depthWrite={false} />
-    </mesh>
+      material={material}
+      position={[t.position[0], TILE_SURFACE_Y + 0.016, t.position[2]]}
+      rotation={[-Math.PI / 2, 0, t.rotationY]}
+      scale={[t.width, t.depth, 1]}
+    />
   );
 }
 
@@ -249,6 +218,7 @@ function writeColoredHighlights(
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
 }
 
+/** 3D Monopoly board base, walnut wood frame, emerald baize tabletop, and interactive merged tiles. */
 export function BoardMesh({
   gameState,
   language,
@@ -263,32 +233,40 @@ export function BoardMesh({
   const { invalidate } = useThree();
   const mortgageMeshRef = useRef<THREE.InstancedMesh>(null);
   const highlightMeshRef = useRef<THREE.InstancedMesh>(null);
+  const monopolyMeshRef = useRef<THREE.InstancedMesh>(null);
 
   const atlasTexture = useMemo(
     () => getTileAtlasTexture(gameState.mapId, language),
     [gameState.mapId, language],
   );
+  const walnutTex = useMemo(() => getWalnutWoodTextures(), []);
+  const baizeTex = useMemo(() => getBaizeFeltTextures(), []);
+  const contactShadowTex = useMemo(() => getContactShadowTexture(), []);
 
   const mergedTilesGeo = useMemo(() => createMergedTilesGeometry(), []);
-  const mortgageOverlayGeo = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
-  const tileBorderGeo = useMemo(() => createTileBorderGeometry(), []);
+  const overlayPlaneGeo = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
+  const monopolyGlowMat = useMemo(() => createMonopolyGlowMaterial('#fbbf24'), []);
 
   useEffect(() => {
     return () => {
       mergedTilesGeo.dispose();
-      mortgageOverlayGeo.dispose();
-      tileBorderGeo.dispose();
+      overlayPlaneGeo.dispose();
+      monopolyGlowMat.dispose();
       disposeUnusedTileTextures();
+      disposeProceduralTextures();
       document.body.style.cursor = 'auto';
     };
-  }, [mergedTilesGeo, mortgageOverlayGeo, tileBorderGeo]);
+  }, [mergedTilesGeo, overlayPlaneGeo, monopolyGlowMat]);
 
   useEffect(() => {
     const mortgagedIndices = Object.entries(gameState.properties)
       .filter(([, own]) => own.mortgaged)
       .map(([key]) => Number(key));
     writeOverlayMatrices(mortgageMeshRef.current, mortgagedIndices, 0.008, MAX_MORTGAGED);
-  }, [gameState.properties]);
+
+    const monopolyIndices = getCompletedMonopolyTileIndices(gameState);
+    writeOverlayMatrices(monopolyMeshRef.current, monopolyIndices, 0.012, MAX_MONOPOLY_TILES);
+  }, [gameState]);
 
   useEffect(() => {
     writeColoredHighlights(
@@ -299,30 +277,78 @@ export function BoardMesh({
     );
   }, [highlightedTileIndices, dangerTileIndices, opportunityTileIndices]);
 
+  useFrame(({ clock }) => {
+    monopolyGlowMat.uniforms.uTime!.value = clock.elapsedTime;
+  });
+
   return (
     <group>
       {/* Tabletop parlor emerald baize felt */}
       <mesh position={[0, -0.35, 0]} receiveShadow>
         <cylinderGeometry args={[18, 18, 0.2, 48]} />
-        <meshStandardMaterial color="#16352a" roughness={0.92} metalness={0.02} />
+        <meshStandardMaterial
+          map={baizeTex.map}
+          bumpMap={baizeTex.bumpMap}
+          bumpScale={0.015}
+          roughness={0.9}
+          metalness={0.02}
+        />
+      </mesh>
+
+      {/* Soft contact AO shadow grounding the walnut board onto the baize tabletop */}
+      <mesh position={[0, -0.244, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[BOARD_SIZE + 2.5, BOARD_SIZE + 2.5]} />
+        <meshBasicMaterial
+          map={contactShadowTex}
+          transparent
+          opacity={0.78}
+          depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-1}
+        />
       </mesh>
 
       {/* Beveled dark walnut table border ring */}
       <mesh position={[0, -0.25, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <torusGeometry args={[18.1, 0.35, 8, 48]} />
-        <meshStandardMaterial color="#3b2416" roughness={0.55} metalness={0.08} />
+        <meshStandardMaterial
+          color="#b8987e"
+          map={walnutTex.map}
+          bumpMap={walnutTex.bumpMap}
+          bumpScale={0.014}
+          roughnessMap={walnutTex.roughnessMap}
+          roughness={0.58}
+          metalness={0.08}
+        />
       </mesh>
 
       {/* Outer beveled walnut wood frame */}
       <mesh position={[0, -0.1, 0]} receiveShadow castShadow>
         <boxGeometry args={[BOARD_SIZE + 1.15, 0.36, BOARD_SIZE + 1.15]} />
-        <meshStandardMaterial color="#5a361d" roughness={0.52} metalness={0.08} />
+        <meshStandardMaterial
+          map={walnutTex.map}
+          bumpMap={walnutTex.bumpMap}
+          bumpScale={0.018}
+          roughnessMap={walnutTex.roughnessMap}
+          roughness={0.55}
+          metalness={0.06}
+        />
       </mesh>
 
-      {/* Inner ivory-stone board slab */}
-      <mesh position={[0, 0.04, 0]} receiveShadow>
+      {/* Fine gilded brass inlay rim hugging the outer walnut lip & parlor table */}
+      <mesh position={[0, 0.058, 0]} receiveShadow>
+        <boxGeometry args={[BOARD_SIZE + 1.22, 0.032, BOARD_SIZE + 1.22]} />
+        <meshStandardMaterial color="#d4af37" roughness={0.26} metalness={0.82} />
+      </mesh>
+      <mesh position={[0, -0.242, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[17.35, 0.045, 6, 48]} />
+        <meshStandardMaterial color="#c9a653" roughness={0.3} metalness={0.78} />
+      </mesh>
+
+      {/* Inner ivory-stone board slab (top at 0.112, cleanly below courtyard 0.120 & tiles 0.125 to avoid z-fighting) */}
+      <mesh position={[0, 0.032, 0]} receiveShadow>
         <boxGeometry args={[BOARD_SIZE + 0.16, 0.16, BOARD_SIZE + 0.16]} />
-        <meshStandardMaterial color="#efe9d8" roughness={0.75} metalness={0.02} />
+        <meshStandardMaterial color="#f1ebda" roughness={0.68} metalness={0.03} />
       </mesh>
 
       {/* 40 Interactive Board Tiles merged into 1 Draw Call */}
@@ -353,13 +379,13 @@ export function BoardMesh({
           }
         }}
       >
-        <meshStandardMaterial map={atlasTexture} roughness={0.55} metalness={0.02} />
+        <meshStandardMaterial map={atlasTexture} roughness={0.52} metalness={0.02} />
       </mesh>
 
       {/* Instanced darkened overlays for mortgaged tiles */}
       <instancedMesh
         ref={mortgageMeshRef}
-        args={[mortgageOverlayGeo, undefined, MAX_MORTGAGED]}
+        args={[overlayPlaneGeo, undefined, MAX_MORTGAGED]}
         frustumCulled={false}
       >
         <meshBasicMaterial color="#0f172a" transparent opacity={0.42} depthWrite={false} />
@@ -368,24 +394,41 @@ export function BoardMesh({
       {/* Instanced translucent highlights for portfolio, danger, and opportunity tiles */}
       <instancedMesh
         ref={highlightMeshRef}
-        args={[mortgageOverlayGeo, undefined, MAX_HIGHLIGHTED]}
+        args={[overlayPlaneGeo, undefined, MAX_HIGHLIGHTED]}
         frustumCulled={false}
       >
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.28} depthWrite={false} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.26} depthWrite={false} />
       </instancedMesh>
 
-      {/* Selection & Hover highlight rings */}
+      {/* Instanced shimmering golden shader border for completed Monopoly color groups */}
+      <instancedMesh
+        ref={monopolyMeshRef}
+        args={[overlayPlaneGeo, monopolyGlowMat, MAX_MONOPOLY_TILES]}
+        frustumCulled={false}
+      />
+
+      {/* Soft-glow GLSL Selection & Hover highlight borders */}
       {selectedTileIndex !== null && (
-        <TileHighlightRing tileIndex={selectedTileIndex} color="#f59e0b" geometry={tileBorderGeo} />
+        <TileGlowHighlight
+          tileIndex={selectedTileIndex}
+          color="#f59e0b"
+          geometry={overlayPlaneGeo}
+        />
       )}
       {hoveredTile !== null && hoveredTile !== selectedTileIndex && (
-        <TileHighlightRing tileIndex={hoveredTile} color="#38bdf8" geometry={tileBorderGeo} />
+        <TileGlowHighlight tileIndex={hoveredTile} color="#38bdf8" geometry={overlayPlaneGeo} />
       )}
 
-      {/* Subtle gold trim around inner square */}
-      <mesh position={[0, TILE_SURFACE_Y + 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[4.46, 4.52, 4]} />
-        <meshStandardMaterial color="#c9a24b" roughness={0.35} metalness={0.65} />
+      {/* Brushed brass inlay trim around inner courtyard */}
+      <mesh position={[0, TILE_SURFACE_Y + 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[4.46, 4.53, 4]} />
+        <meshStandardMaterial
+          color="#d4af37"
+          roughness={0.22}
+          metalness={0.86}
+          polygonOffset
+          polygonOffsetFactor={-2}
+        />
       </mesh>
     </group>
   );

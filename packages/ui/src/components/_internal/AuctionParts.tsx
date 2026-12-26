@@ -275,6 +275,8 @@ function AuctionBidControls({
   minBid,
   currencySymbol,
   language,
+  showAutoBidToggle,
+  onToggleAutoBid,
   onDispatch,
 }: {
   auction: AuctionState;
@@ -282,6 +284,8 @@ function AuctionBidControls({
   minBid: number;
   currencySymbol: string;
   language: Language;
+  showAutoBidToggle?: boolean;
+  onToggleAutoBid?: () => void;
   onDispatch: (cmd: GameCommand) => void;
 }) {
   const t = useT(language);
@@ -404,6 +408,18 @@ function AuctionBidControls({
           <GameIcon name="gavel" className="h-3.5 w-3.5" />
           <span>{t.auctionPlaceCustomBid}</span>
         </GameButton>
+        {showAutoBidToggle && onToggleAutoBid && (
+          <GameButton
+            variant="sky"
+            size="sm"
+            data-testid="auction-autobid-toggle-btn"
+            onClick={onToggleAutoBid}
+            title={t.auctionAutoBidLabel}
+          >
+            <GameIcon name="bolt" className="h-3.5 w-3.5" />
+            <span>{t.auctionAutoBidActive}</span>
+          </GameButton>
+        )}
         <span className="ml-auto text-[11px] font-medium text-amber-200/65 tabular-nums">
           {currencySymbol}
           {minBid} – {currencySymbol}
@@ -464,38 +480,236 @@ function AuctionDeedPreviewBody({
   return null;
 }
 
+function ProxyAutoBidBar({
+  minBid,
+  maxCash,
+  currencySymbol,
+  autoBidMax,
+  language,
+  onSetAutoBid,
+  onClearAutoBid,
+}: {
+  minBid: number;
+  maxCash: number;
+  currencySymbol: string;
+  autoBidMax: number | null;
+  language: Language;
+  onSetAutoBid: (maxVal: number) => void;
+  onClearAutoBid: () => void;
+}) {
+  const t = useT(language);
+  const [draftMax, setDraftMax] = useState(String(Math.min(maxCash, minBid + 50)));
+  const parsed = Math.floor(Number(draftMax));
+  const valid = Number.isFinite(parsed) && parsed >= minBid && parsed <= maxCash;
+
+  if (autoBidMax !== null) {
+    return (
+      <div className="game-panel-inset flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/45 bg-amber-500/12 px-3 py-2 text-xs">
+        <span className="flex items-center gap-1.5 font-bold text-amber-200 tabular-nums">
+          <GameIcon name="bolt" className="h-3.5 w-3.5 text-amber-300" />
+          <span>
+            {t.auctionAutoBidActive}: {currencySymbol}
+            {autoBidMax.toLocaleString()}
+          </span>
+        </span>
+        <GameButton
+          variant="rose"
+          size="sm"
+          data-testid="auction-autobid-clear-btn"
+          onClick={onClearAutoBid}
+        >
+          {t.auctionAutoBidClear}
+        </GameButton>
+      </div>
+    );
+  }
+
+  return (
+    <div className="game-panel-inset flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 text-xs">
+      <span className="font-semibold text-amber-200/80">{t.auctionAutoBidLabel}:</span>
+      <input
+        type="number"
+        data-testid="auction-autobid-input"
+        min={minBid}
+        max={maxCash}
+        value={draftMax}
+        onChange={(e) => setDraftMax(e.target.value)}
+        className="game-panel-inset w-24 rounded-lg px-2 py-1 text-xs font-bold text-amber-50 tabular-nums focus:border-amber-400/70 focus:outline-none"
+      />
+      <GameButton
+        variant="sky"
+        size="sm"
+        data-testid="auction-autobid-set-btn"
+        disabled={!valid}
+        onClick={() => {
+          if (valid) onSetAutoBid(parsed);
+        }}
+      >
+        <GameIcon name="bolt" className="h-3.5 w-3.5" />
+        <span>{t.auctionAutoBidActive}</span>
+      </GameButton>
+    </div>
+  );
+}
+
+function resolveProxyOwner(
+  activePlayers: PlayerState[],
+  currentBidder: PlayerState | undefined,
+  localPlayerId: string | null | undefined,
+  isMyTurn: boolean,
+): PlayerState | undefined {
+  if (localPlayerId) {
+    return activePlayers.find((p) => p.id === localPlayerId && !p.isBot);
+  }
+  const humans = activePlayers.filter((p) => !p.isBot);
+  if (humans.length === 1) return humans[0];
+  return isMyTurn ? currentBidder : undefined;
+}
+
+function useProxyAutoBidEffect(opts: {
+  isMyTurn: boolean;
+  currentBidder: PlayerState | undefined;
+  autoBidMax: number | null;
+  minBid: number;
+  onClear: () => void;
+  onDispatch: (cmd: GameCommand) => void;
+}): void {
+  const { isMyTurn, currentBidder, autoBidMax, minBid, onClear, onDispatch } = opts;
+  useEffect(() => {
+    if (!isMyTurn || !currentBidder || autoBidMax === null) return;
+    const timer = window.setTimeout(() => {
+      if (minBid <= autoBidMax && currentBidder.cash >= minBid) {
+        onDispatch({ type: 'PLACE_BID', playerId: currentBidder.id, amount: minBid });
+      } else {
+        onClear();
+        onDispatch({ type: 'PASS_AUCTION', playerId: currentBidder.id });
+      }
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [isMyTurn, currentBidder, autoBidMax, minBid, onClear, onDispatch]);
+}
+
+function AuctionWaitingBar({
+  bidderName,
+  canFastResolveBots,
+  showAutoBidToggle,
+  language,
+  onFastResolveBots,
+  onToggleAutoBid,
+}: {
+  bidderName: string | undefined;
+  canFastResolveBots?: boolean;
+  showAutoBidToggle?: boolean;
+  language: Language;
+  onFastResolveBots?: () => void;
+  onToggleAutoBid?: () => void;
+}) {
+  const t = useT(language);
+  return (
+    <div className="game-panel-inset flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-xs font-semibold text-amber-200/90">
+      <span className="flex items-center gap-2">
+        <GameIcon name="sparkle" className="h-4 w-4 text-amber-300" />
+        <span>
+          {t.botThinking} ({bidderName})
+        </span>
+      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        {showAutoBidToggle && onToggleAutoBid && (
+          <GameButton
+            variant="sky"
+            size="sm"
+            data-testid="auction-autobid-toggle-btn"
+            onClick={onToggleAutoBid}
+          >
+            <GameIcon name="bolt" className="h-3.5 w-3.5" />
+            <span>{t.auctionAutoBidActive}</span>
+          </GameButton>
+        )}
+        {canFastResolveBots && onFastResolveBots && (
+          <GameButton
+            variant="gold"
+            size="sm"
+            data-testid="auction-fast-resolve-btn"
+            onClick={onFastResolveBots}
+          >
+            <GameIcon name="speed" className="h-3.5 w-3.5" />
+            <span>{t.auctionFastResolveBots}</span>
+          </GameButton>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function resolveIsMyTurn(
+  currentBidder: PlayerState | undefined,
+  localPlayerId: string | null | undefined,
+): boolean {
+  if (!currentBidder || currentBidder.isBot) return false;
+  return localPlayerId ? currentBidder.id === localPlayerId : true;
+}
+
+function getAuctionPriceBadge(tile: TileConfig, currencySymbol: string) {
+  if (!('price' in tile)) return undefined;
+  return (
+    <span className="inline-flex rounded-full border border-amber-200/50 bg-[#231b15]/80 px-2 py-0.5 text-[11px] font-extrabold text-amber-200 tabular-nums">
+      {currencySymbol}
+      {tile.price}
+    </span>
+  );
+}
+
 /** Interactive gavel-podium auction body with TitleDeed preview, bidder paddles, and chip controls. */
 export function AuctionContent({
   gameState,
   auction,
   board,
   language,
+  localPlayerId,
+  canFastResolveBots,
+  onFastResolveBots,
   onDispatch,
 }: {
   gameState: GameState;
   auction: AuctionState;
   board: BoardConfig;
   language: Language;
+  localPlayerId?: string | null;
+  canFastResolveBots?: boolean;
+  onFastResolveBots?: () => void;
   onDispatch: (cmd: GameCommand) => void;
 }) {
   const t = useT(language);
+  const [autoBidMax, setAutoBidMax] = useState<number | null>(null);
+  const [showAutoBid, setShowAutoBid] = useState(false);
   const tile = board.tiles[auction.tileIndex]!;
   const currentBidder = gameState.players.find((p) => p.id === auction.currentTurnBidderId);
-  const highestBidder = auction.highestBidderId
-    ? (gameState.players.find((p) => p.id === auction.highestBidderId) ?? null)
-    : null;
+  const highestBidder = gameState.players.find((p) => p.id === auction.highestBidderId) ?? null;
   const activePlayers = gameState.players.filter((p) => !p.bankrupt);
   const minBid = auction.highestBidderId === null ? 10 : auction.highestBid + 1;
   const groupContext = getAuctionGroupContext(tile, board, gameState, activePlayers);
-  const isHumanTurn = Boolean(currentBidder && !currentBidder.isBot);
+  const isMyTurn = resolveIsMyTurn(currentBidder, localPlayerId);
 
-  const priceBadge =
-    'price' in tile ? (
-      <span className="inline-flex rounded-full border border-amber-200/50 bg-[#231b15]/80 px-2 py-0.5 text-[11px] font-extrabold text-amber-200 tabular-nums">
-        {board.currencySymbol}
-        {tile.price}
-      </span>
-    ) : undefined;
+  const proxyOwner = resolveProxyOwner(activePlayers, currentBidder, localPlayerId, isMyTurn);
+  const canProxyAutoBid = Boolean(proxyOwner && !auction.passedIds.includes(proxyOwner.id));
+  const showAutoBidToggle = canProxyAutoBid && !showAutoBid && autoBidMax === null;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset proxy auto-bid on new auction tile
+  useEffect(() => {
+    setAutoBidMax(null);
+    setShowAutoBid(false);
+  }, [auction.tileIndex]);
+
+  useProxyAutoBidEffect({
+    isMyTurn,
+    currentBidder,
+    autoBidMax,
+    minBid,
+    onClear: () => setAutoBidMax(null),
+    onDispatch,
+  });
+
+  const priceBadge = getAuctionPriceBadge(tile, board.currencySymbol);
 
   return (
     <div className="space-y-4">
@@ -531,22 +745,41 @@ export function AuctionContent({
 
       {groupContext && <AuctionGroupBanner groupContext={groupContext} language={language} />}
 
-      {isHumanTurn && currentBidder ? (
+      {isMyTurn && currentBidder ? (
         <AuctionBidControls
           auction={auction}
           currentBidder={currentBidder}
           minBid={minBid}
           currencySymbol={board.currencySymbol}
           language={language}
+          showAutoBidToggle={showAutoBidToggle}
+          onToggleAutoBid={() => setShowAutoBid(true)}
           onDispatch={onDispatch}
         />
       ) : (
-        <div className="game-panel-inset flex items-center justify-center gap-2 rounded-xl p-3 text-xs font-semibold text-amber-200/90">
-          <GameIcon name="sparkle" className="h-4 w-4 text-amber-300" />
-          <span>
-            {t.botThinking} ({currentBidder?.name})
-          </span>
-        </div>
+        <AuctionWaitingBar
+          bidderName={currentBidder?.name}
+          canFastResolveBots={canFastResolveBots}
+          showAutoBidToggle={showAutoBidToggle}
+          language={language}
+          onFastResolveBots={onFastResolveBots}
+          onToggleAutoBid={() => setShowAutoBid(true)}
+        />
+      )}
+
+      {canProxyAutoBid && proxyOwner && (showAutoBid || autoBidMax !== null) && (
+        <ProxyAutoBidBar
+          minBid={minBid}
+          maxCash={proxyOwner.cash}
+          currencySymbol={board.currencySymbol}
+          autoBidMax={autoBidMax}
+          language={language}
+          onSetAutoBid={setAutoBidMax}
+          onClearAutoBid={() => {
+            setAutoBidMax(null);
+            setShowAutoBid(false);
+          }}
+        />
       )}
     </div>
   );

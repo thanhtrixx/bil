@@ -1,5 +1,7 @@
 import type { GameCommand } from '../commands';
+import type { DomainEvent } from '../events';
 import { getBoardConfig } from '../maps';
+import { applyCommand } from '../reducer/applyCommand';
 import { getGroupTiles, getOwnership, getPlayer, getTile } from '../rules/helpers';
 import { evaluateTradeFairness } from '../rules/trade';
 import type { GameState, TradeOffer, TradeRejectReason } from '../types';
@@ -95,4 +97,33 @@ export function chooseBotCommand(state: GameState, botPlayerId: string): GameCom
     default:
       return { type: 'END_TURN', playerId: botPlayerId };
   }
+}
+
+/** Return true when an active auction has only bot bidders remaining (safe to fast-resolve). */
+export function isBotOnlyAuction(state: GameState): boolean {
+  if (state.phase !== 'AUCTION' || !state.auction) return false;
+  const passed = new Set(state.auction.passedIds);
+  const remainingIds = state.auction.activeBidderIds.filter((id) => !passed.has(id));
+  if (remainingIds.length === 0) return false;
+  return remainingIds.every((id) => Boolean(getPlayer(state, id)?.isBot));
+}
+
+/** Deterministically resolve an active bot-only auction to completion and return commands, state, and events. */
+export function resolveBotOnlyAuction(state: GameState): {
+  commands: GameCommand[];
+  state: GameState;
+  events: DomainEvent[];
+} {
+  let cur = state;
+  const commands: GameCommand[] = [];
+  const events: DomainEvent[] = [];
+  for (let step = 0; step < 150 && isBotOnlyAuction(cur) && cur.auction; step++) {
+    const cmd = chooseBotCommand(cur, cur.auction.currentTurnBidderId);
+    const res = applyCommand(cur, cmd);
+    if (!res.ok) break;
+    commands.push(cmd);
+    events.push(...res.events);
+    cur = res.state;
+  }
+  return { commands, state: cur, events };
 }

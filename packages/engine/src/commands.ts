@@ -54,6 +54,7 @@ export const GameCommandSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('SETTLE_DEBT'), playerId: z.string() }),
   z.object({ type: z.literal('DECLARE_BANKRUPTCY'), playerId: z.string() }),
+  z.object({ type: z.literal('CONCEDE'), playerId: z.string() }),
   z.object({ type: z.literal('END_TURN'), playerId: z.string() }),
 ]);
 
