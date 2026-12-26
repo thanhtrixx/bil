@@ -1,8 +1,19 @@
 import type { MapId } from '@bil/engine';
+import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
+import * as THREE from 'three';
 import { buildInternationalLandmarks } from './_internal/internationalLandmarks';
+import { optimizeLandmarkGroup } from './_internal/landmarkBatcherGen2';
 import { addTileParts, BRASS, type LandmarkBuckets } from './_internal/landmarkHelpers';
+import {
+  createLandmarkMaterials,
+  disposeLandmarkGeometries,
+  disposeLandmarkMaterials,
+  type LandmarkAnimRig,
+} from './_internal/landmarkMaterialsGen2';
 import { buildVietnamLandmarks } from './_internal/vietnamLandmarks';
+import { buildVietnamLandmarksGen2 } from './_internal/vietnamLandmarksGen2';
+import { buildWorldLandmarksGen2 } from './_internal/worldLandmarksGen2';
 import { mergeColoredParts } from './geometryUtils';
 
 interface LandmarksLayerProps {
@@ -192,9 +203,45 @@ function buildCornerLandmarks(b: LandmarkBuckets): void {
   );
 }
 
-/** 44/44 unique 3D architectural landmarks per map merged into 3 draw calls (matte, accent, emissive). */
+const _haloMat4 = new THREE.Matrix4();
+const _haloScale = new THREE.Vector3();
+
+function tickLandmarkAnim(
+  anim: LandmarkAnimRig,
+  elapsed: number,
+  delta: number,
+  cameraQuat: THREE.Quaternion,
+): void {
+  if (anim.haloMesh && anim.haloItems) {
+    for (let i = 0; i < anim.haloItems.length; i++) {
+      const h = anim.haloItems[i]!;
+      const s = h.baseScale * (1 + Math.sin(elapsed * 2.4 + h.phase) * 0.12);
+      _haloScale.set(s, s, s);
+      _haloMat4.compose(h.pos, cameraQuat, _haloScale);
+      anim.haloMesh.setMatrixAt(i, _haloMat4);
+    }
+    anim.haloMesh.instanceMatrix.needsUpdate = true;
+  }
+  for (const fl of anim.flames) {
+    const s = 1 + Math.sin(elapsed * 6.5) * 0.09;
+    fl.scale.set(s, 1 + Math.cos(elapsed * 7.2) * 0.14, s);
+  }
+  for (const obj of anim.spinners) {
+    obj.rotation.z -= delta * 0.9;
+  }
+}
+
+/** 44/44 unique 3D architectural landmarks per map with batched Gen-2 procedural PBR meshes. */
 export function LandmarksLayer({ mapId }: LandmarksLayerProps) {
-  const { matteGeo, accentGeo, emissiveGeo } = useMemo(() => {
+  const mats = useMemo(() => createLandmarkMaterials(), []);
+
+  useEffect(() => {
+    return () => {
+      disposeLandmarkMaterials(mats);
+    };
+  }, [mats]);
+
+  const { gen2Group, anim } = useMemo(() => {
     const b: LandmarkBuckets = { matte: [], accent: [], emissive: [] };
     buildCornerLandmarks(b);
     if (mapId === 'vietnam') {
@@ -202,32 +249,33 @@ export function LandmarksLayer({ mapId }: LandmarksLayerProps) {
     } else {
       buildInternationalLandmarks(b);
     }
+
+    const landmarkAnim: LandmarkAnimRig = { halos: [], flames: [], spinners: [] };
+    const rawStreetGroup =
+      mapId === 'vietnam'
+        ? buildVietnamLandmarksGen2(mats, landmarkAnim)
+        : buildWorldLandmarksGen2(mats, landmarkAnim);
+    const streetGroup = optimizeLandmarkGroup(rawStreetGroup, mats, landmarkAnim, {
+      matte: mergeColoredParts(b.matte),
+      accent: mergeColoredParts(b.accent),
+      emissive: mergeColoredParts(b.emissive),
+    });
+
     return {
-      matteGeo: mergeColoredParts(b.matte),
-      accentGeo: mergeColoredParts(b.accent),
-      emissiveGeo: mergeColoredParts(b.emissive),
+      gen2Group: streetGroup,
+      anim: landmarkAnim,
     };
-  }, [mapId]);
+  }, [mapId, mats]);
+
+  useFrame((state, delta) => {
+    tickLandmarkAnim(anim, state.clock.elapsedTime, delta, state.camera.quaternion);
+  });
 
   useEffect(() => {
     return () => {
-      matteGeo.dispose();
-      accentGeo.dispose();
-      emissiveGeo.dispose();
+      disposeLandmarkGeometries(gen2Group, mats.haloGeo);
     };
-  }, [matteGeo, accentGeo, emissiveGeo]);
+  }, [gen2Group, mats]);
 
-  return (
-    <group>
-      <mesh geometry={matteGeo} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.54} metalness={0.08} />
-      </mesh>
-      <mesh geometry={accentGeo} castShadow>
-        <meshStandardMaterial vertexColors roughness={0.22} metalness={0.78} />
-      </mesh>
-      <mesh geometry={emissiveGeo}>
-        <meshBasicMaterial vertexColors toneMapped={false} />
-      </mesh>
-    </group>
-  );
+  return <primitive object={gen2Group} />;
 }

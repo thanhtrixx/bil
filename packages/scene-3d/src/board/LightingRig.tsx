@@ -1,6 +1,6 @@
 import type { MapId } from '@bil/engine';
 import { useThree } from '@react-three/fiber';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 
 interface StudioPanelSpec {
@@ -83,10 +83,10 @@ const STUDIO_PANELS: Record<MapId, readonly StudioPanelSpec[]> = {
   ],
 };
 
-function createStudioEnvironment(gl: THREE.WebGLRenderer, mapId: MapId): THREE.WebGLRenderTarget {
-  const pmrem = new THREE.PMREMGenerator(gl);
-  pmrem.compileEquirectangularShader();
-
+function createStudioEnvironment(
+  pmrem: THREE.PMREMGenerator,
+  mapId: MapId,
+): THREE.WebGLRenderTarget {
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(LIGHTING_PALETTE[mapId].envBg);
 
@@ -104,7 +104,6 @@ function createStudioEnvironment(gl: THREE.WebGLRenderer, mapId: MapId): THREE.W
 
   const envRT = pmrem.fromScene(envScene, 0.04);
   for (const item of disposables) item.dispose();
-  pmrem.dispose();
   return envRT;
 }
 
@@ -123,27 +122,40 @@ export function LightingRig({
   enableAtmosphere: boolean;
 }) {
   const { gl, scene, invalidate } = useThree();
+  const pmremRef = useRef<THREE.PMREMGenerator | null>(null);
+  const envCacheRef = useRef<Map<MapId, THREE.WebGLRenderTarget>>(new Map());
   const palette = LIGHTING_PALETTE[mapId];
 
   useEffect(() => {
-    if (!enableIbl) {
+    if (!enableIbl) return;
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const cache = envCacheRef.current;
+    pmremRef.current = pmrem;
+    return () => {
+      scene.environment = null;
+      for (const rt of cache.values()) rt.dispose();
+      cache.clear();
+      pmrem.dispose();
+      if (pmremRef.current === pmrem) pmremRef.current = null;
+    };
+  }, [gl, scene, enableIbl]);
+
+  useEffect(() => {
+    if (!enableIbl || !pmremRef.current) {
       scene.environment = null;
       invalidate();
       return;
     }
 
-    const envRT = createStudioEnvironment(gl, mapId);
+    let envRT = envCacheRef.current.get(mapId);
+    if (!envRT) {
+      envRT = createStudioEnvironment(pmremRef.current, mapId);
+      envCacheRef.current.set(mapId, envRT);
+    }
     scene.environment = envRT.texture;
     scene.environmentIntensity = palette.envIntensity;
     invalidate();
-
-    return () => {
-      if (scene.environment === envRT.texture) {
-        scene.environment = null;
-      }
-      envRT.dispose();
-    };
-  }, [gl, scene, mapId, enableIbl, palette.envIntensity, invalidate]);
+  }, [scene, mapId, enableIbl, palette.envIntensity, invalidate]);
 
   return (
     <>

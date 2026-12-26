@@ -267,10 +267,10 @@
 - `export function InstancedBuildings({ gameState }: InstancedBuildingsProps)` (L65) — Instanced architectural houses, 2-tier Art-Deco hotels with warm lit windows, and beveled ownership plaques.
 
 ## `packages/scene-3d/src/board/LandmarksLayer.tsx`
-- `export function LandmarksLayer({ mapId }: LandmarksLayerProps)` (L196) — 44/44 unique 3D architectural landmarks per map merged into 3 draw calls (matte, accent, emissive).
+- `export function LandmarksLayer({ mapId }: LandmarksLayerProps)` (L235) — 44/44 unique 3D architectural landmarks per map with batched Gen-2 procedural PBR meshes.
 
 ## `packages/scene-3d/src/board/LightingRig.tsx`
-- `export function LightingRig({ shadows, shadowMapSize, mapId, enableIbl, enableAtmosphere, }: { shadows: boolean; shadowMapSize: number; mapId: MapId; enableIbl: boolean; enableAtmosphere: boolean; })` (L112) — Studio lighting rig with map-tuned atmosphere, procedural PMREM IBL, and high-tier center spotlight pool.
+- `export function LightingRig({ shadows, shadowMapSize, mapId, enableIbl, enableAtmosphere, }: { shadows: boolean; shadowMapSize: number; mapId: MapId; enableIbl: boolean; enableAtmosphere: boolean; })` (L111) — Studio lighting rig with map-tuned atmosphere, procedural PMREM IBL, and high-tier center spotlight pool.
 
 ## `packages/scene-3d/src/board/PlayerTokens.tsx`
 - `export function PlayerTokens({ gameState }: { gameState: GameState })` (L320) — Renders all active sculpted 3D player tokens on brass-trimmed ceramic pedestals.
