@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#ast-utils": "./scripts/_astUtils.ts"
+  },
   "packageManager": "pnpm@10.0.0",
   "scripts": {
     "dev": "pnpm --filter @bil/web dev",
@@ -15,7 +18,7 @@
     "typecheck": "pnpm -r typecheck && tsc -p tsconfig.tools.json --noEmit",
     "arch": "depcruise packages apps --config .dependency-cruiser.cjs",
     "dead": "knip",
-    "dup": "jscpd packages apps",
+    "dup": "jscpd packages apps scripts",
     "health": "node scripts/check-code-health.ts",
     "test:engine": "pnpm --filter @bil/engine test",
     "test:worker": "pnpm --filter @bil/worker test",

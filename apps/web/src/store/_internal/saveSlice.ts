@@ -1,7 +1,7 @@
 import { soundEngine } from '@bil/audio';
 import { useAnimationDirector } from '@bil/scene-3d';
 import { downloadJsonFile } from '@bil/shared';
-import { UI_COPY } from '@bil/ui';
+import { type SaveSlotId, UI_COPY } from '@bil/ui';
 import {
   deleteSlot,
   exportSlotJson,
@@ -12,67 +12,49 @@ import {
 import type { FeedbackHelpers } from './feedbackSlice';
 import {
   createPlayingTransitionState,
-  type GameStoreState,
-  hasAnySave,
   type StoreGet,
   type StoreSet,
+  saveSlotsPatch,
 } from './storeTypes';
-
-type SaveActions = Pick<
-  GameStoreState,
-  | 'quickSave'
-  | 'saveGameToSlot'
-  | 'loadGameFromSlot'
-  | 'deleteSaveSlot'
-  | 'exportSaveSlot'
-  | 'importGameJson'
->;
 
 /** Create store actions for saving, loading, deleting, exporting, and importing local game slots. */
 export function createSaveActions(
   set: StoreSet,
   get: StoreGet,
   feedback: Pick<FeedbackHelpers, 'triggerBanner'>,
-): SaveActions {
+) {
+  const saveGameToSlot = (slotId: SaveSlotId) => {
+    const cur = get().gameState;
+    if (!cur) return;
+    const slots = saveToSlot(slotId, cur, undefined, get().recentEvents);
+    soundEngine.play('saveClick');
+    feedback.triggerBanner('saved', UI_COPY[get().language].savedSuccess, 'emerald');
+    set(saveSlotsPatch(slots));
+  };
+
+  const loadGameFromSlot = (slotId: SaveSlotId) => {
+    const loaded = loadSlotWithEvents(slotId);
+    if (!loaded) return;
+    useAnimationDirector.getState().syncImmediate(loaded.state);
+    soundEngine.startBgm();
+    set({
+      ...createPlayingTransitionState(),
+      gameState: loaded.state,
+      recentEvents: loaded.events,
+      undoStack: [],
+    });
+  };
+
   return {
-    quickSave: () => {
-      get().saveGameToSlot('slot-1');
-    },
-
-    saveGameToSlot: (slotId) => {
-      const cur = get().gameState;
-      if (!cur) return;
-      const slots = saveToSlot(slotId, cur, undefined, get().recentEvents);
-      soundEngine.play('saveClick');
-      feedback.triggerBanner('saved', UI_COPY[get().language].savedSuccess, 'emerald');
-      set({ saveSlots: slots, hasSavedGame: hasAnySave(slots) });
-    },
-
-    loadGameFromSlot: (slotId) => {
-      const loaded = loadSlotWithEvents(slotId);
-      if (!loaded) return;
-      useAnimationDirector.getState().syncImmediate(loaded.state);
-      soundEngine.startBgm();
-      set({
-        ...createPlayingTransitionState(),
-        gameState: loaded.state,
-        recentEvents: loaded.events,
-        undoStack: [],
-      });
-    },
-
-    deleteSaveSlot: (slotId) => {
-      const slots = deleteSlot(slotId);
-      set({ saveSlots: slots, hasSavedGame: hasAnySave(slots) });
-    },
-
-    exportSaveSlot: (slotId) => {
+    quickSave: () => saveGameToSlot('slot-1'),
+    saveGameToSlot,
+    loadGameFromSlot,
+    deleteSaveSlot: (slotId: SaveSlotId) => set(saveSlotsPatch(deleteSlot(slotId))),
+    exportSaveSlot: (slotId: SaveSlotId) => {
       const json = exportSlotJson(slotId);
-      if (!json) return;
-      downloadJsonFile(`bil-monopoly-${slotId}.json`, json);
+      if (json) downloadJsonFile(`bil-monopoly-${slotId}.json`, json);
     },
-
-    importGameJson: (jsonText) => {
+    importGameJson: (jsonText: string): { ok: boolean; error?: string } => {
       const res = importSaveJson(jsonText);
       if (!res.ok) return { ok: false, error: res.error };
       const slots = saveToSlot('slot-1', res.state, 'Imported');
@@ -81,8 +63,7 @@ export function createSaveActions(
       set({
         ...createPlayingTransitionState(),
         gameState: res.state,
-        saveSlots: slots,
-        hasSavedGame: true,
+        ...saveSlotsPatch(slots),
         recentEvents: [],
       });
       return { ok: true };

@@ -1,37 +1,17 @@
 import type { HouseRulesConfig, Language } from '@bil/engine';
 import { useT } from '../../i18n/translations';
-import { GameButton, GameIcon, GameSwitch } from '../../primitives';
+import { GameIcon, GameSwitch } from '../../primitives';
 import { MAX_TURN_OPTIONS } from './lobbyConstants';
 
-const RULE_TOGGLES: ReadonlyArray<{
-  key: 'fastMode' | 'freeParkingJackpot' | 'doubleGoOnExactLand';
-  suffix: string;
-  labelKey: 'fastMode' | 'freeParkingJackpot' | 'doubleGoOnExactLand';
-  iconName: 'bolt' | 'bank' | 'sparkle';
-  iconClass: string;
-}> = [
-  {
-    key: 'fastMode',
-    suffix: 'fast-mode',
-    labelKey: 'fastMode',
-    iconName: 'bolt',
-    iconClass: 'h-3.5 w-3.5 text-amber-300',
-  },
-  {
-    key: 'freeParkingJackpot',
-    suffix: 'free-parking',
-    labelKey: 'freeParkingJackpot',
-    iconName: 'bank',
-    iconClass: 'h-3.5 w-3.5 text-emerald-300',
-  },
-  {
-    key: 'doubleGoOnExactLand',
-    suffix: 'double-go',
-    labelKey: 'doubleGoOnExactLand',
-    iconName: 'sparkle',
-    iconClass: 'h-3.5 w-3.5 text-amber-300',
-  },
-];
+const RULE_TOGGLES = [
+  ['fastMode', 'fast-mode', 'bolt', 'text-amber-300'],
+  ['freeParkingJackpot', 'free-parking', 'bank', 'text-emerald-300'],
+  ['doubleGoOnExactLand', 'double-go', 'sparkle', 'text-amber-300'],
+] as const;
+
+const ACTIVE_PILL_CLASS =
+  'bg-gradient-to-b from-amber-300 to-amber-500 text-[#211506] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_1px_3px_rgba(0,0,0,0.4)]';
+const INACTIVE_PILL_CLASS = 'text-amber-100/75 hover:bg-amber-400/12 hover:text-amber-50';
 
 /** Props for the shared house-rules toggles and max-turns selector. */
 export interface HouseRulesFieldsProps {
@@ -40,55 +20,8 @@ export interface HouseRulesFieldsProps {
   disabled?: boolean;
   testIdPrefix?: string;
   showIcons?: boolean;
-  variant?: 'lobby' | 'online';
   onChangeRule: (patch: Partial<HouseRulesConfig>) => void;
   onClickSound?: () => void;
-}
-
-function MaxTurnsOptionButton({
-  label,
-  ariaLabel,
-  active,
-  disabled,
-  variant,
-  onClick,
-}: {
-  label: string;
-  ariaLabel: string;
-  active: boolean;
-  disabled: boolean;
-  variant: 'lobby' | 'online';
-  onClick: () => void;
-}) {
-  if (variant === 'online') {
-    return (
-      <GameButton
-        variant={active ? 'gold' : 'ghost'}
-        size="sm"
-        disabled={disabled}
-        aria-label={ariaLabel}
-        aria-pressed={active}
-        onClick={onClick}
-      >
-        {label}
-      </GameButton>
-    );
-  }
-  const activeClass = active
-    ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#211506] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_1px_3px_rgba(0,0,0,0.4)]'
-    : 'text-amber-100/75 hover:bg-amber-400/12 hover:text-amber-50';
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-label={ariaLabel}
-      aria-pressed={active}
-      onClick={onClick}
-      className={`game-font-display min-w-[1.9rem] cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-55 ${activeClass}`}
-    >
-      {label}
-    </button>
-  );
 }
 
 /** Shared house-rules grid (3 boolean switches + max-turns selector) used by offline and online lobbies. */
@@ -98,30 +31,32 @@ export function HouseRulesFields({
   disabled = false,
   testIdPrefix,
   showIcons = false,
-  variant = 'lobby',
   onChangeRule,
   onClickSound,
 }: HouseRulesFieldsProps) {
   const t = useT(language);
-  const switchClass = variant === 'lobby' ? '!px-2.5 !py-1.5 !text-xs' : undefined;
+
+  const applyRule = (patch: Partial<HouseRulesConfig>) => {
+    onChangeRule(patch);
+    onClickSound?.();
+  };
 
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      {RULE_TOGGLES.map((rule) => (
+      {RULE_TOGGLES.map(([key, suffix, iconName, iconColor]) => (
         <GameSwitch
-          key={rule.key}
-          testId={testIdPrefix ? `${testIdPrefix}-${rule.suffix}` : undefined}
-          label={t[rule.labelKey]}
-          checked={houseRules[rule.key]}
+          key={key}
+          testId={testIdPrefix ? `${testIdPrefix}-${suffix}` : undefined}
+          label={t[key]}
+          checked={houseRules[key]}
           disabled={disabled}
-          onChange={(checked) => {
-            onChangeRule({ [rule.key]: checked });
-            onClickSound?.();
-          }}
+          onChange={(checked) => applyRule({ [key]: checked })}
           icon={
-            showIcons ? <GameIcon name={rule.iconName} className={rule.iconClass} /> : undefined
+            showIcons ? (
+              <GameIcon name={iconName} className={`h-3.5 w-3.5 ${iconColor}`} />
+            ) : undefined
           }
-          className={switchClass}
+          className="!px-2.5 !py-1.5 !text-xs"
         />
       ))}
       <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/15 bg-[#120d0a]/70 px-2.5 py-1.5 text-xs text-amber-50">
@@ -130,22 +65,24 @@ export function HouseRulesFields({
           <span className="truncate">{t.maxTurnsLabel}</span>
         </span>
         <div className="flex shrink-0 items-center gap-1">
-          {MAX_TURN_OPTIONS.map((opt) => (
-            <MaxTurnsOptionButton
-              key={opt.label}
-              label={opt.label}
-              ariaLabel={
-                opt.value === null ? t.maxTurnsUnlimited : `${opt.value} ${t.maxTurnsCount}`
-              }
-              active={houseRules.maxTurns === opt.value}
-              disabled={disabled}
-              variant={variant}
-              onClick={() => {
-                onChangeRule({ maxTurns: opt.value });
-                onClickSound?.();
-              }}
-            />
-          ))}
+          {MAX_TURN_OPTIONS.map((opt) => {
+            const active = houseRules.maxTurns === opt.value;
+            const ariaLabel =
+              opt.value === null ? t.maxTurnsUnlimited : `${opt.value} ${t.maxTurnsCount}`;
+            return (
+              <button
+                key={opt.label}
+                type="button"
+                disabled={disabled}
+                aria-label={ariaLabel}
+                aria-pressed={active}
+                onClick={() => applyRule({ maxTurns: opt.value })}
+                className={`game-font-display min-w-[1.9rem] cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-55 ${active ? ACTIVE_PILL_CLASS : INACTIVE_PILL_CLASS}`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>

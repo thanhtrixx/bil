@@ -384,7 +384,6 @@ function LobbyHouseRulesSection({
         language={language}
         testIdPrefix="lobby-rule"
         showIcons
-        variant="lobby"
         onChangeRule={(patch) => onChangeRules({ ...houseRules, ...patch })}
         onClickSound={onClickSound}
       />

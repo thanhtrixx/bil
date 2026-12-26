@@ -313,7 +313,6 @@ function OnlineHostSettings({
         houseRules={room.houseRules}
         language={language}
         disabled={!isHost}
-        variant="online"
         onChangeRule={(patch) => onUpdateRoomConfig({ houseRules: patch })}
         onClickSound={onClickSound}
       />

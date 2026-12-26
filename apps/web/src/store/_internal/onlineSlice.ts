@@ -1,43 +1,30 @@
 import { soundEngine } from '@bil/audio';
-import type { GameCommand, RoomSnapshot } from '@bil/engine';
+import type {
+  BotPersonality,
+  ClientWsMessage,
+  GameCommand,
+  HouseRulesConfig,
+  MapId,
+  RoomSnapshot,
+  TokenKind,
+} from '@bil/engine';
 import { useAnimationDirector } from '@bil/scene-3d';
+import type { OnlineEmoteId } from '@bil/shared';
 import { RemoteGameSession } from '../../net/remoteSession';
 import type { FeedbackHelpers } from './feedbackSlice';
 import {
+  CLEAR_OVERLAYS,
   createPlayingTransitionState,
-  type GameStoreState,
+  type GameStoreData,
   type StoreGet,
   type StoreSet,
 } from './storeTypes';
 
-type OnlineActions = Pick<
-  GameStoreState,
-  | 'createOnlineRoom'
-  | 'joinOnlineRoom'
-  | 'leaveOnlineRoom'
-  | 'updateOnlineSeat'
-  | 'updateOnlineConfig'
-  | 'addOnlineBot'
-  | 'removeOnlineSeat'
-  | 'startOnlineGame'
-  | 'sendOnlineEmote'
-  | 'extendOnlineTimer'
-  | 'resumeOnlineControl'
-  | 'rematchOnline'
->;
-
-/** Result of creating the online multiplayer store slice. */
-export interface OnlineSliceResult {
-  actions: OnlineActions;
-  sendOnlineCommand: (command: GameCommand) => void;
-}
-
-/** Reconcile local screen and gameState with an incoming authoritative RoomSnapshot. */
-export function syncOnlineRoomState(
+function syncOnlineRoomState(
   set: StoreSet,
   get: StoreGet,
   room: RoomSnapshot,
-  extra?: Partial<GameStoreState>,
+  extra?: Partial<GameStoreData>,
 ): void {
   if (room.status === 'playing' && room.gameState) {
     if (get().screen !== 'playing') {
@@ -61,9 +48,7 @@ export function syncOnlineRoomState(
       screen: 'lobby',
       gameState: null,
       selectedTileIndex: null,
-      activeCard: null,
-      activeBanner: null,
-      botChatter: null,
+      ...CLEAR_OVERLAYS,
       onlineRoom: room,
       ...extra,
     });
@@ -73,24 +58,40 @@ export function syncOnlineRoomState(
 }
 
 /** Create store actions and command sender for Cloudflare DO online multiplayer rooms. */
-export function createOnlineActions(
-  set: StoreSet,
-  get: StoreGet,
-  feedback: FeedbackHelpers,
-): OnlineSliceResult {
+export function createOnlineActions(set: StoreSet, get: StoreGet, feedback: FeedbackHelpers) {
   let remoteSession: RemoteGameSession | null = null;
+
+  const leaveOnlineRoom = () => {
+    remoteSession?.disconnect();
+    feedback.clearFeedbackTimers();
+    set({
+      screen: 'lobby',
+      gameState: null,
+      onlineMode: false,
+      onlineRoom: null,
+      onlinePlayerId: null,
+      onlineConnectionStatus: 'disconnected',
+      onlineError: null,
+      onlineEmote: null,
+      ...CLEAR_OVERLAYS,
+    });
+  };
+
+  const reportError = (message: string) => {
+    set({ onlineError: message });
+    if (get().screen === 'playing') feedback.triggerBanner('jail', message, 'rose');
+  };
 
   const ensureRemoteSession = (): RemoteGameSession => {
     if (remoteSession) return remoteSession;
     remoteSession = new RemoteGameSession({
-      onStatusChange: (status) => set({ onlineConnectionStatus: status }),
-      onWelcome: (msg) => {
+      onStatusChange: (onlineConnectionStatus) => set({ onlineConnectionStatus }),
+      onWelcome: (msg) =>
         syncOnlineRoomState(set, get, msg.room, {
           onlineMode: true,
           onlinePlayerId: msg.playerId,
           onlineError: null,
-        });
-      },
+        }),
       onRoomSync: (room) => syncOnlineRoomState(set, get, room),
       onEventsBroadcast: (msg) => {
         const { nextEvents, nextCard } = feedback.processEventsAndFeedback(
@@ -98,136 +99,85 @@ export function createOnlineActions(
           msg.gameState,
         );
         const curRoom = get().onlineRoom;
-        const nextRoom: RoomSnapshot | null = curRoom
-          ? {
-              ...curRoom,
-              gameState: msg.gameState,
-              turnDeadlineMs: msg.turnDeadlineMs,
-              timerExtendedThisTurn: msg.timerExtendedThisTurn,
-              version: msg.version,
-              status: msg.gameState.phase === 'GAME_OVER' ? 'finished' : curRoom.status,
-            }
-          : null;
         set({
           gameState: msg.gameState,
           recentEvents: nextEvents,
           activeCard: nextCard,
-          onlineRoom: nextRoom,
+          onlineRoom: curRoom
+            ? {
+                ...curRoom,
+                gameState: msg.gameState,
+                turnDeadlineMs: msg.turnDeadlineMs,
+                timerExtendedThisTurn: msg.timerExtendedThisTurn,
+                version: msg.version,
+                status: msg.gameState.phase === 'GAME_OVER' ? 'finished' : curRoom.status,
+              }
+            : null,
         });
       },
-      onEmote: (msg) => {
-        feedback.triggerEmote(msg.playerId, msg.emoteId);
-      },
-      onCommandRejected: (msg) => {
-        set({ onlineError: msg.error });
-        if (get().screen === 'playing') {
-          feedback.triggerBanner('jail', msg.error, 'rose');
-        }
-      },
+      onEmote: (msg) => feedback.triggerEmote(msg.playerId, msg.emoteId),
+      onCommandRejected: (msg) => reportError(msg.error),
       onError: (message, code) => {
         if (code === 'REMOVED_FROM_ROOM') {
-          get().leaveOnlineRoom();
+          leaveOnlineRoom();
           set({ onlineError: message });
           return;
         }
-        set({ onlineError: message });
-        if (get().screen === 'playing') {
-          feedback.triggerBanner('jail', message, 'rose');
-        }
+        reportError(message);
       },
     });
     return remoteSession;
   };
 
-  const actions: OnlineActions = {
-    createOnlineRoom: async (opts) => {
-      const session = ensureRemoteSession();
-      set({ onlineError: null, onlineConnectionStatus: 'connecting' });
-      try {
-        const created = await session.createRoom(opts);
-        session.connect(created.roomCode, {
-          name: opts.name,
-          token: opts.token,
-          color: opts.color,
-          seatToken: created.seatToken,
-        });
-      } catch (err) {
-        set({
-          onlineError: err instanceof Error ? err.message : 'Failed to create room',
-          onlineConnectionStatus: 'disconnected',
-        });
-      }
-    },
-
-    joinOnlineRoom: (opts) => {
-      const session = ensureRemoteSession();
-      set({ onlineError: null, onlineConnectionStatus: 'connecting' });
-      session.connect(opts.roomCode.trim().toUpperCase(), {
-        name: opts.name,
-        token: opts.token,
-        color: opts.color,
-      });
-    },
-
-    leaveOnlineRoom: () => {
-      remoteSession?.disconnect();
-      feedback.clearFeedbackTimers();
-      set({
-        screen: 'lobby',
-        gameState: null,
-        onlineMode: false,
-        onlineRoom: null,
-        onlinePlayerId: null,
-        onlineConnectionStatus: 'disconnected',
-        onlineError: null,
-        onlineEmote: null,
-        activeCard: null,
-        activeBanner: null,
-        botChatter: null,
-      });
-    },
-
-    updateOnlineSeat: (patch) => {
-      ensureRemoteSession().send({ type: 'UPDATE_SEAT', ...patch });
-    },
-
-    updateOnlineConfig: (patch) => {
-      ensureRemoteSession().send({ type: 'UPDATE_ROOM_CONFIG', ...patch });
-    },
-
-    addOnlineBot: (personality) => {
-      ensureRemoteSession().send({ type: 'ADD_BOT', personality });
-    },
-
-    removeOnlineSeat: (playerId) => {
-      ensureRemoteSession().send({ type: 'REMOVE_SEAT', playerId });
-    },
-
-    startOnlineGame: () => {
-      ensureRemoteSession().send({ type: 'START_GAME' });
-    },
-
-    sendOnlineEmote: (emoteId) => {
-      ensureRemoteSession().send({ type: 'SEND_EMOTE', emoteId });
-    },
-
-    extendOnlineTimer: () => {
-      ensureRemoteSession().send({ type: 'EXTEND_TURN_TIMER' });
-    },
-
-    resumeOnlineControl: () => {
-      ensureRemoteSession().send({ type: 'RESUME_CONTROL' });
-    },
-
-    rematchOnline: () => {
-      ensureRemoteSession().send({ type: 'REMATCH' });
-    },
+  const send = (msg: ClientWsMessage): void => {
+    ensureRemoteSession().send(msg);
   };
 
   return {
-    actions,
-    sendOnlineCommand: (command) => {
-      ensureRemoteSession().send({ type: 'DISPATCH_COMMAND', command });
+    actions: {
+      createOnlineRoom: async (opts: { name: string; token?: TokenKind; color?: string }) => {
+        const session = ensureRemoteSession();
+        set({ onlineError: null, onlineConnectionStatus: 'connecting' });
+        try {
+          const created = await session.createRoom(opts);
+          session.connect(created.roomCode, { ...opts, seatToken: created.seatToken });
+        } catch (err) {
+          set({
+            onlineError: err instanceof Error ? err.message : 'Failed to create room',
+            onlineConnectionStatus: 'disconnected',
+          });
+        }
+      },
+      joinOnlineRoom: (opts: {
+        roomCode: string;
+        name: string;
+        token?: TokenKind;
+        color?: string;
+      }) => {
+        const session = ensureRemoteSession();
+        set({ onlineError: null, onlineConnectionStatus: 'connecting' });
+        session.connect(opts.roomCode.trim().toUpperCase(), {
+          name: opts.name,
+          token: opts.token,
+          color: opts.color,
+        });
+      },
+      leaveOnlineRoom,
+      updateOnlineSeat: (patch: { name?: string; token?: TokenKind; color?: string }) =>
+        send({ type: 'UPDATE_SEAT', ...patch }),
+      updateOnlineConfig: (patch: {
+        mapId?: MapId;
+        houseRules?: Partial<HouseRulesConfig>;
+        turnTimerSeconds?: number;
+      }) => send({ type: 'UPDATE_ROOM_CONFIG', ...patch }),
+      addOnlineBot: (personality?: BotPersonality) => send({ type: 'ADD_BOT', personality }),
+      removeOnlineSeat: (playerId: string) => send({ type: 'REMOVE_SEAT', playerId }),
+      startOnlineGame: () => send({ type: 'START_GAME' }),
+      sendOnlineEmote: (emoteId: OnlineEmoteId) => send({ type: 'SEND_EMOTE', emoteId }),
+      extendOnlineTimer: () => send({ type: 'EXTEND_TURN_TIMER' }),
+      resumeOnlineControl: () => send({ type: 'RESUME_CONTROL' }),
+      rematchOnline: () => send({ type: 'REMATCH' }),
     },
+    sendOnlineCommand: (command: GameCommand) => send({ type: 'DISPATCH_COMMAND', command }),
   };
 }

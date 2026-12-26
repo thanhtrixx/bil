@@ -1,31 +1,20 @@
-import {
-  type BoardConfig,
-  type DomainEvent,
-  type GameCommand,
-  type GameState,
-  isBotOnlyAuction,
-  type Language,
-} from '@bil/engine';
+import { type BoardConfig, type GameCommand, isBotOnlyAuction } from '@bil/engine';
 import type { AnimationSpeed } from '@bil/shared';
 import { useT } from '../../i18n/translations';
-import type { ActiveCardOverlay, OnlineHudContext, TradePrefill } from '../../types';
+import type { TradePrefill } from '../../types';
 import { ActivityLogDrawer } from '../ActivityLogDrawer';
 import { AuctionModal } from '../AuctionModal';
 import { CardRevealOverlay } from '../CardRevealOverlay';
 import { ConfirmModal } from '../ConfirmModal';
 import { DebtAssistantModal } from '../DebtAssistantModal';
+import type { HudOverlayProps } from '../HudOverlay';
 import { PlayerPortfolioModal } from '../PlayerPortfolioModal';
 import { PropertyManagerModal } from '../PropertyManagerModal';
 import { RulesModal } from '../RulesModal';
 import { TradeModal } from '../TradeModal';
 import { getConfirmCopy } from './HudChromeParts';
 import { HudGameOverModal } from './HudGameOverModal';
-import type { CommandDispatch } from './propertyActions';
-import {
-  executeConfirmAction,
-  runBatchCommands,
-  type useHudModalState,
-} from './useHudDerivedState';
+import type { HudModalState } from './useHudDerivedState';
 
 const BOT_CARD_DISMISS_MS: Record<AnimationSpeed, number> = {
   normal: 1700,
@@ -37,72 +26,47 @@ const NOOP = () => {};
 
 /** Props for the HUD modals and overlays layer. */
 export interface HudModalsLayerProps {
-  gameState: GameState;
+  hud: HudOverlayProps;
   board: BoardConfig;
-  language: Language;
-  speed: AnimationSpeed;
-  activeCard: ActiveCardOverlay;
-  recentEvents: readonly DomainEvent[];
-  online: OnlineHudContext | null;
   actingPlayerId: string;
   localPlayerId: string;
   canProposeTrade: boolean;
-  canUndo: boolean;
-  modals: ReturnType<typeof useHudModalState>;
+  modals: HudModalState;
   lastRejectedPrefill: TradePrefill | null;
   suppressIncomingTrade: boolean;
-  onDismissCard?: () => void;
-  onFastResolveBotAuction?: () => void;
-  onDispatch: CommandDispatch;
-  onDispatchBatch?: (cmds: readonly GameCommand[]) => void;
-  onUndo?: () => void;
-  onFocusTile?: (tileIndex: number) => void;
-  onSelectTile: (idx: number | null) => void;
-  onBackToLobby: () => void;
-  onRematch?: () => void;
 }
 
 /** Layer rendering all HUD card reveals, auctions, management modals, drawers, and confirmations. */
 export function HudModalsLayer({
-  gameState,
+  hud,
   board,
-  language,
-  speed,
-  activeCard,
-  recentEvents,
-  online,
   actingPlayerId,
   localPlayerId,
   canProposeTrade,
-  canUndo,
   modals: m,
   lastRejectedPrefill,
   suppressIncomingTrade,
-  onDismissCard,
-  onFastResolveBotAuction,
-  onDispatch,
-  onDispatchBatch,
-  onUndo,
-  onFocusTile,
-  onSelectTile,
-  onBackToLobby,
-  onRematch,
 }: HudModalsLayerProps) {
+  const { gameState, language, speed, recentEvents, online, onDispatch, onBackToLobby } = hud;
+  const canUndo = hud.canUndo ?? false;
   const t = useT(language);
   const confirmCopy = getConfirmCopy(m.confirmAction, t);
 
-  const openTradeWith = (prefill: TradePrefill) => {
-    m.setTradePrefill(prefill);
-    m.setShowTradeModal(true);
+  const dispatchBatch = (cmds: readonly GameCommand[]) => {
+    if (hud.onDispatchBatch) {
+      hud.onDispatchBatch(cmds);
+    } else {
+      for (const c of cmds) onDispatch(c);
+    }
   };
 
   return (
     <>
       <CardRevealOverlay
-        card={activeCard}
+        card={hud.activeCard ?? null}
         language={language}
         autoDismissMs={BOT_CARD_DISMISS_MS[speed]}
-        onDismiss={onDismissCard ?? NOOP}
+        onDismiss={hud.onDismissCard ?? NOOP}
       />
 
       <AuctionModal
@@ -110,7 +74,7 @@ export function HudModalsLayer({
         language={language}
         localPlayerId={online?.localPlayerId}
         canFastResolveBots={isBotOnlyAuction(gameState)}
-        onFastResolveBots={onFastResolveBotAuction}
+        onFastResolveBots={hud.onFastResolveBotAuction}
         onDispatch={onDispatch}
       />
 
@@ -120,11 +84,11 @@ export function HudModalsLayer({
         language={language}
         playerId={localPlayerId}
         canUndo={canUndo}
-        onUndo={onUndo}
-        onFocusTile={onFocusTile}
+        onUndo={hud.onUndo}
+        onFocusTile={hud.onFocusTile}
         onDispatch={onDispatch}
-        onDispatchBatch={onDispatchBatch}
-        onClose={() => m.setShowPropsModal(false)}
+        onDispatchBatch={hud.onDispatchBatch}
+        onClose={() => m.patch({ showPropsModal: false })}
       />
 
       <DebtAssistantModal
@@ -136,17 +100,11 @@ export function HudModalsLayer({
         canUndo={canUndo}
         canProposeTrade={canProposeTrade}
         onDispatch={onDispatch}
-        onDispatchBatch={(cmds) => runBatchCommands(cmds, onDispatch, onDispatchBatch)}
-        onUndo={onUndo}
-        onOpenRescueTrade={() => {
-          m.setShowDebtModal(false);
-          m.setShowTradeModal(true);
-        }}
-        onRequestBankruptcy={() => {
-          m.setShowDebtModal(false);
-          m.setConfirmAction('bankruptcy');
-        }}
-        onClose={() => m.setShowDebtModal(false)}
+        onDispatchBatch={dispatchBatch}
+        onUndo={hud.onUndo}
+        onOpenRescueTrade={() => m.patch({ showDebtModal: false, showTradeModal: true })}
+        onRequestBankruptcy={() => m.patch({ showDebtModal: false, confirmAction: 'bankruptcy' })}
+        onClose={() => m.patch({ showDebtModal: false })}
       />
 
       <TradeModal
@@ -158,20 +116,18 @@ export function HudModalsLayer({
         prefill={m.tradePrefill}
         lastRejectedPrefill={lastRejectedPrefill}
         suppressIncoming={suppressIncomingTrade}
-        onCounterOffer={openTradeWith}
+        onCounterOffer={m.openTradeWith}
         onDispatch={onDispatch}
-        onClose={() => {
-          m.setShowTradeModal(false);
-          m.setForceInspectIncomingTrade(false);
-          m.setTradePrefill(null);
-        }}
+        onClose={() =>
+          m.patch({ showTradeModal: false, forceInspectIncomingTrade: false, tradePrefill: null })
+        }
       />
 
       <RulesModal
         open={m.showRulesModal}
         gameState={gameState}
         language={language}
-        onClose={() => m.setShowRulesModal(false)}
+        onClose={() => m.patch({ showRulesModal: false })}
       />
 
       <ActivityLogDrawer
@@ -179,8 +135,8 @@ export function HudModalsLayer({
         gameState={gameState}
         language={language}
         events={recentEvents}
-        onFocusTile={onFocusTile}
-        onClose={() => m.setShowLogDrawer(false)}
+        onFocusTile={hud.onFocusTile}
+        onClose={() => m.patch({ showLogDrawer: false })}
       />
 
       <PlayerPortfolioModal
@@ -190,19 +146,15 @@ export function HudModalsLayer({
         playerId={m.portfolioPlayerId}
         actingPlayerId={actingPlayerId}
         canProposeTrade={canProposeTrade}
-        onQuickTradePlayer={(partnerId) => {
-          m.setPortfolioPlayerId(null);
-          openTradeWith({ partnerId });
-        }}
-        onQuickTradeTile={(partnerId, tileIndex) => {
-          m.setPortfolioPlayerId(null);
-          openTradeWith({ partnerId, requestTileIndices: [tileIndex] });
-        }}
+        onQuickTradePlayer={(partnerId) => m.openTradeWith({ partnerId })}
+        onQuickTradeTile={(partnerId, tileIndex) =>
+          m.openTradeWith({ partnerId, requestTileIndices: [tileIndex] })
+        }
         onSelectTile={(tileIndex) => {
-          m.setPortfolioPlayerId(null);
-          onSelectTile(tileIndex);
+          m.patch({ portfolioPlayerId: null });
+          hud.onSelectTile(tileIndex);
         }}
-        onClose={() => m.setPortfolioPlayerId(null)}
+        onClose={() => m.patch({ portfolioPlayerId: null })}
       />
 
       <ConfirmModal
@@ -214,16 +166,16 @@ export function HudModalsLayer({
         tone="danger"
         onConfirm={() => {
           const action = m.confirmAction;
-          m.setConfirmAction(null);
-          executeConfirmAction({
-            action,
-            actingPlayerId,
-            localPlayerId,
-            onDispatch,
-            onBackToLobby,
-          });
+          m.patch({ confirmAction: null });
+          if (action === 'bankruptcy') {
+            onDispatch({ type: 'DECLARE_BANKRUPTCY', playerId: actingPlayerId });
+          } else if (action === 'concede') {
+            onDispatch({ type: 'CONCEDE', playerId: localPlayerId });
+          } else if (action === 'backToLobby') {
+            onBackToLobby();
+          }
         }}
-        onCancel={() => m.setConfirmAction(null)}
+        onCancel={() => m.patch({ confirmAction: null })}
       />
 
       <HudGameOverModal
@@ -231,9 +183,9 @@ export function HudModalsLayer({
         gameState={gameState}
         board={board}
         language={language}
-        onViewBoard={() => m.setViewBoardOnGameOver(true)}
+        onViewBoard={() => m.patch({ viewBoardOnGameOver: true })}
         onPlayAgain={onBackToLobby}
-        onRematch={onRematch}
+        onRematch={hud.onRematch}
       />
     </>
   );

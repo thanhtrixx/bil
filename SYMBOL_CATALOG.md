@@ -23,7 +23,7 @@
   - `disconnect(): void` (L162) — Cleanly close the WebSocket and cancel any pending reconnect attempts.
 
 ## `apps/web/src/store/gameStore.ts` *(internal to `apps/web`)*
-- `export const useGameStore = create<GameStoreState>((set, get) => { const initialSlots = listSaveSlots();...` (L12) — Root Zustand store wiring LocalGameSession, RemoteGameSession, AnimationDirector, SoundEngine, and saves.
+- `export const useGameStore = create<GameStoreState>((set, get) => { const feedback = createFeedbackHelpers...` (L18) — Root Zustand store wiring LocalGameSession, RemoteGameSession, AnimationDirector, SoundEngine, and saves.
 
 ## `apps/web/src/store/preferencesManager.ts` *(internal to `apps/web`)*
 - `export function loadUserPreferences(): Partial<UserPreferences>` (L37) — Load persisted user preferences from localStorage, falling back to an empty object on error.
@@ -392,18 +392,18 @@
 - `export function EventBanner({ banner }: EventBannerProps)` (L35) — Non-blocking brass-trimmed announcement ribbon for key turn events.
 
 ## `packages/ui/src/components/HudOverlay.tsx` *(public: `@bil/ui`)*
-- `export type HudSoundCue = 'uiClick' | 'panelOpen' | 'turnChime'` (L43) — Optional UI sound cue identifiers emitted by HUD interactions.
-- `export interface HudOverlayProps` (L46) — Props for the primary in-game HUD overlay layer.
-- `export function HudOverlay(props: HudOverlayProps)` (L89) — In-game HUD overlay wiring top bar, player plaques, action console, event ticker, and game modals.
+- `export type HudSoundCue = 'uiClick' | 'panelOpen' | 'turnChime'` (L44) — Optional UI sound cue identifiers emitted by HUD interactions.
+- `export interface HudOverlayProps` (L47) — Props for the primary in-game HUD overlay layer.
+- `export function HudOverlay(props: HudOverlayProps)` (L90) — In-game HUD overlay wiring top bar, player plaques, action console, event ticker, and game modals.
 
 ## `packages/ui/src/components/LobbyScreen.tsx` *(public: `@bil/ui`)*
-- `export function LobbyScreen({ language, quality, hasSavedGame, initialMapId, online, onPreviewMapChange, onUiSound, onChangeLanguage, onChangeQuality, onStartGame, onResumeGame, onOpenSaveLoad, }: LobbyScreenProps)` (L396) — Pre-game live 3D title & match setup overlay floating over the orbiting Monopoly board.
+- `export function LobbyScreen({ language, quality, hasSavedGame, initialMapId, online, onPreviewMapChange, onUiSound, onChangeLanguage, onChangeQuality, onStartGame, onResumeGame, onOpenSaveLoad, }: LobbyScreenProps)` (L395) — Pre-game live 3D title & match setup overlay floating over the orbiting Monopoly board.
 
 ## `packages/ui/src/components/ModalDialog.tsx` *(public: `@bil/ui`)*
 - `export function ModalDialog({ open, title, onClose, dismissible = true, maxWidthClass = 'max-w-lg', children, }: ModalDialogProps)` (L19) — Native <dialog> modal following Modern Web Guidance:
 
 ## `packages/ui/src/components/OnlineLobbyPanel.tsx` *(public: `@bil/ui`)*
-- `export function OnlineLobbyPanel({ language, online, onClickSound, }: { language: Language; online: OnlineLobbyProps; onClickSound?: () => void; })` (L452) — Pre-game online multiplayer panel for creating, joining, and configuring live rooms.
+- `export function OnlineLobbyPanel({ language, online, onClickSound, }: { language: Language; online: OnlineLobbyProps; onClickSound?: () => void; })` (L451) — Pre-game online multiplayer panel for creating, joining, and configuring live rooms.
 
 ## `packages/ui/src/components/PlayerPortfolioModal.tsx` *(public: `@bil/ui`)*
 - `export function PlayerPortfolioModal({ open, gameState, language, playerId, actingPlayerId, canProposeTrade, onQuickTradePlayer, onQuickTradeTile, onSelectTile, onClose, }: PlayerPortfolioModalProps)` (L75) — Player asset portfolio modal showing net worth, grouped properties, rent earned, and quick-trade triggers.
