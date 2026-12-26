@@ -14,13 +14,13 @@
 - `export interface JoinRoomOptions` (L23) — Options for joining an existing online multiplayer room over WebSocket.
 - `export interface CreateRoomResult` (L31) — Response returned by POST /api/rooms when creating a multiplayer room.
 - `export interface RemoteSessionCallbacks` (L38) — Lifecycle and message callbacks emitted by RemoteGameSession.
-- `export class RemoteGameSession` (L105) — HTTP + WebSocket client for Cloudflare Durable Object multiplayer rooms with seat persistence and reconnect.
-  - `constructor(callbacks: RemoteSessionCallbacks = {})` (L115) — (no JSDoc)
-  - `async createRoom(opts: CreateRoomOptions): Promise<CreateRoomResult>` (L120) — Create a new multiplayer room via POST /api/rooms and store the host seat token locally.
-  - `async getRoomPreview(code: string): Promise<RoomSnapshot>` (L141) — Fetch public room preview metadata via GET /api/rooms/:code.
-  - `connect(roomCode: string, joinOpts: JoinRoomOptions): void` (L148) — Connect to a room WebSocket and send JOIN_ROOM (reusing any stored seatToken for F5 reconnect).
-  - `send(msg: ClientWsMessage): boolean` (L160) — Send a typed ClientWsMessage if the WebSocket is currently open.
-  - `disconnect(): void` (L167) — Cleanly close the WebSocket and cancel any pending reconnect attempts.
+- `export class RemoteGameSession` (L116) — HTTP + WebSocket client for Cloudflare Durable Object multiplayer rooms with seat persistence and reconnect.
+  - `constructor(callbacks: RemoteSessionCallbacks = {})` (L126) — (no JSDoc)
+  - `async createRoom(opts: CreateRoomOptions): Promise<CreateRoomResult>` (L131) — Create a new multiplayer room via POST /api/rooms and store the host seat token locally.
+  - `async getRoomPreview(code: string): Promise<RoomSnapshot>` (L152) — Fetch public room preview metadata via GET /api/rooms/:code.
+  - `connect(roomCode: string, joinOpts: JoinRoomOptions): void` (L159) — Connect to a room WebSocket and send JOIN_ROOM (reusing any stored seatToken for F5 reconnect).
+  - `send(msg: ClientWsMessage): boolean` (L171) — Send a typed ClientWsMessage if the WebSocket is currently open.
+  - `disconnect(): void` (L178) — Cleanly close the WebSocket and cancel any pending reconnect attempts.
 
 ## `apps/web/src/store/gameStore.ts`
 - `export const useGameStore = create<GameStoreState>((set, get) => { const initialSlots = listSaveSlots();...` (L250) — Root Zustand store wiring LocalGameSession, RemoteGameSession, AnimationDirector, SoundEngine, and saves.

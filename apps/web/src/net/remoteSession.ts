@@ -53,7 +53,18 @@ interface StoredSeatCredentials {
 function getBaseUrl(): string {
   const envUrl = (import.meta as { env?: Record<string, string | undefined> }).env
     ?.VITE_MULTIPLAYER_URL;
-  return (envUrl || 'http://localhost:8787').replace(/\/+$/, '');
+  if (envUrl) {
+    return envUrl.replace(/\/+$/, '');
+  }
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+  ) {
+    return window.location.origin.replace(/\/+$/, '');
+  }
+  return 'http://localhost:8787';
 }
 
 function getSeatStorageKey(roomCode: string): string {
