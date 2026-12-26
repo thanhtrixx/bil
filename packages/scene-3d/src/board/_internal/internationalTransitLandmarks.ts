@@ -1,7 +1,7 @@
 import { addLandmark, addPortShipLandmark, BRASS, type LandmarkBuckets } from './landmarkHelpers';
 
 /** Populate International transit stations (5, 15, 25, 35) and utilities (12, 28). */
-export function buildInternationalLandmarks(b: LandmarkBuckets): void {
+export function buildInternationalTransitLandmarks(b: LandmarkBuckets): void {
   // 5: Grand Central — Beaux-Arts arched terminal hall + glowing clock
   addLandmark(
     5,

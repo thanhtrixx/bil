@@ -8,18 +8,12 @@ import {
   type MapId,
   type TokenKind,
 } from '@bil/engine';
-import type { QualityTier } from '@bil/shared';
+import { cycleNext, MAP_IDS, PLAYER_COLORS, type QualityTier, TOKEN_KINDS } from '@bil/shared';
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/translations';
-import { GameButton, GameIcon, GameSwitch, TokenIcon } from '../primitives';
+import { GameButton, GameIcon, TokenIcon } from '../primitives';
 import type { OnlineLobbyProps } from '../types';
-import {
-  cycleNext,
-  MAP_IDS,
-  MAX_TURN_OPTIONS,
-  PLAYER_COLORS,
-  TOKEN_KINDS,
-} from './_internal/lobbyConstants';
+import { HouseRulesFields } from './_internal/HouseRulesFields';
 import { OnlineLobbyPanel } from './OnlineLobbyPanel';
 
 interface LobbyPlayerSlotData {
@@ -368,82 +362,32 @@ function LobbyPlayerSlot({
 
 function LobbyHouseRulesSection({
   houseRules,
+  language,
   t,
   onChangeRules,
   onClickSound,
 }: {
   houseRules: HouseRulesConfig;
+  language: Language;
   t: ReturnType<typeof useT>;
   onChangeRules: (next: HouseRulesConfig) => void;
   onClickSound: () => void;
 }) {
-  const toggleRule = (key: 'fastMode' | 'freeParkingJackpot' | 'doubleGoOnExactLand') => {
-    return (checked: boolean) => {
-      onChangeRules({ ...houseRules, [key]: checked });
-      onClickSound();
-    };
-  };
-
   return (
     <section className="game-panel-inset mt-3.5 rounded-2xl p-2.5">
       <div className="mb-2 flex items-center gap-1.5 px-0.5 text-[11px] font-bold tracking-wider text-amber-300/90 uppercase">
         <GameIcon name="scroll" className="h-3.5 w-3.5" />
         <span>{t.houseRulesTitle}</span>
       </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <GameSwitch
-          testId="lobby-rule-fast-mode"
-          label={t.fastMode}
-          checked={houseRules.fastMode}
-          onChange={toggleRule('fastMode')}
-          icon={<GameIcon name="bolt" className="h-3.5 w-3.5 text-amber-300" />}
-          className="!px-2.5 !py-1.5 !text-xs"
-        />
-        <GameSwitch
-          testId="lobby-rule-free-parking"
-          label={t.freeParkingJackpot}
-          checked={houseRules.freeParkingJackpot}
-          onChange={toggleRule('freeParkingJackpot')}
-          icon={<GameIcon name="bank" className="h-3.5 w-3.5 text-emerald-300" />}
-          className="!px-2.5 !py-1.5 !text-xs"
-        />
-        <GameSwitch
-          testId="lobby-rule-double-go"
-          label={t.doubleGoOnExactLand}
-          checked={houseRules.doubleGoOnExactLand}
-          onChange={toggleRule('doubleGoOnExactLand')}
-          icon={<GameIcon name="sparkle" className="h-3.5 w-3.5 text-amber-300" />}
-          className="!px-2.5 !py-1.5 !text-xs"
-        />
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/15 bg-[#120d0a]/70 px-2.5 py-1.5 text-xs text-amber-50">
-          <span className="flex min-w-0 items-center gap-1.5 font-medium">
-            <GameIcon name="speed" className="h-3.5 w-3.5 text-amber-300" />
-            <span className="truncate">{t.maxTurnsLabel}</span>
-          </span>
-          <div className="flex shrink-0 items-center gap-1">
-            {MAX_TURN_OPTIONS.map((opt) => {
-              const active = houseRules.maxTurns === opt.value;
-              const ariaLabel =
-                opt.value === null ? t.maxTurnsUnlimited : `${opt.value} ${t.maxTurnsCount}`;
-              return (
-                <button
-                  key={opt.label}
-                  type="button"
-                  aria-label={ariaLabel}
-                  aria-pressed={active}
-                  onClick={() => {
-                    onChangeRules({ ...houseRules, maxTurns: opt.value });
-                    onClickSound();
-                  }}
-                  className={`game-font-display min-w-[1.9rem] cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold transition ${segmentPillClass(active)}`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+      <HouseRulesFields
+        houseRules={houseRules}
+        language={language}
+        testIdPrefix="lobby-rule"
+        showIcons
+        variant="lobby"
+        onChangeRule={(patch) => onChangeRules({ ...houseRules, ...patch })}
+        onClickSound={onClickSound}
+      />
     </section>
   );
 }
@@ -574,6 +518,7 @@ export function LobbyScreen({
 
             <LobbyHouseRulesSection
               houseRules={houseRules}
+              language={language}
               t={t}
               onChangeRules={setHouseRules}
               onClickSound={playClick}

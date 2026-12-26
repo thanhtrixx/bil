@@ -29,8 +29,6 @@ export type SoundEffectId =
   | 'gavelTap'
   | 'turnChime';
 
-const STORAGE_KEY = 'bil:audio:v1';
-
 const DEFAULT_SETTINGS: AudioSettings = {
   sfxVolume: 0.6,
   bgmVolume: 0.25,
@@ -51,41 +49,6 @@ const BGM_STEP_MS = 380;
 function clampVolume(vol: number, fallback: number): number {
   if (typeof vol !== 'number' || !Number.isFinite(vol)) return fallback;
   return Math.max(0, Math.min(1, vol));
-}
-
-function loadSettings(): AudioSettings {
-  try {
-    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
-      return { ...DEFAULT_SETTINGS };
-    }
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
-    const parsed = JSON.parse(raw) as Partial<AudioSettings> | null;
-    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS };
-    return {
-      sfxVolume: clampVolume(
-        parsed.sfxVolume ?? DEFAULT_SETTINGS.sfxVolume,
-        DEFAULT_SETTINGS.sfxVolume,
-      ),
-      bgmVolume: clampVolume(
-        parsed.bgmVolume ?? DEFAULT_SETTINGS.bgmVolume,
-        DEFAULT_SETTINGS.bgmVolume,
-      ),
-      sfxMuted: typeof parsed.sfxMuted === 'boolean' ? parsed.sfxMuted : DEFAULT_SETTINGS.sfxMuted,
-      bgmMuted: typeof parsed.bgmMuted === 'boolean' ? parsed.bgmMuted : DEFAULT_SETTINGS.bgmMuted,
-    };
-  } catch {
-    return { ...DEFAULT_SETTINGS };
-  }
-}
-
-function saveSettings(settings: AudioSettings): void {
-  try {
-    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-  } catch {
-    // Ignore storage errors in headless/private/SSR environments
-  }
 }
 
 const STATIC_EVENT_SFX: Partial<Record<DomainEvent['type'], SoundEffectId>> = {
@@ -117,7 +80,7 @@ function mapEventToSfx(ev: DomainEvent): SoundEffectId | null {
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
-  private settings: AudioSettings = loadSettings();
+  private settings: AudioSettings = { ...DEFAULT_SETTINGS };
   private bgmStarted = false;
   private bgmTimer: number | null = null;
   private bgmStep = 0;
@@ -168,7 +131,6 @@ class SoundEngine {
 
   private applyBgmMuteState(muted: boolean): void {
     this.settings.bgmMuted = muted;
-    saveSettings(this.settings);
     if (muted) {
       this.stopBgmLoop();
     } else if (this.bgmStarted) {
@@ -187,7 +149,6 @@ class SoundEngine {
 
   setSfxMuted(muted: boolean): void {
     this.settings.sfxMuted = muted;
-    saveSettings(this.settings);
   }
 
   setBgmMuted(muted: boolean): void {
@@ -204,12 +165,10 @@ class SoundEngine {
 
   setSfxVolume(vol: number): void {
     this.settings.sfxVolume = clampVolume(vol, this.settings.sfxVolume);
-    saveSettings(this.settings);
   }
 
   setBgmVolume(vol: number): void {
     this.settings.bgmVolume = clampVolume(vol, this.settings.bgmVolume);
-    saveSettings(this.settings);
   }
 
   startBgm(): void {

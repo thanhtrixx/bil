@@ -1,4 +1,5 @@
 // --- Domain Types, Constants & Validation Schemas ---
+export { BOT_PERSONALITIES, MAP_IDS, PLAYER_COLORS, TOKEN_KINDS } from '@bil/shared';
 
 // --- Bot, Session Transport & Invariants ---
 export {
@@ -10,16 +11,20 @@ export {
 
 // --- Commands & Domain Events ---
 export { type GameCommand, GameCommandSchema, type GameCommandType } from './commands';
-export type { DomainEvent } from './events';
+export { type DomainEvent, DomainEventSchema } from './events';
 export { assertGameInvariants } from './invariants';
 // --- Boards & Maps ---
 export { getBoardConfig, MAPS } from './maps';
 export {
   type ClientWsMessage,
   ClientWsMessageSchema,
+  type CreateRoomBody,
+  CreateRoomBodySchema,
   OnlineEmoteIdSchema,
   ROOM_CODE_ALPHABET,
   RoomCodeSchema,
+  type RoomPreview,
+  RoomPreviewSchema,
   type RoomSeat,
   RoomSeatSchema,
   type RoomSnapshot,

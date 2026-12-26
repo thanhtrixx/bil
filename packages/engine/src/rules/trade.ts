@@ -219,6 +219,7 @@ export function validateTradeOffer(
   return { ok: true };
 }
 
+/** Validate and store a pending TradeOffer on GameState, recording bot offer turn cooldowns if applicable. */
 export function applyProposeTrade(
   state: GameState,
   board: BoardConfig,
@@ -266,6 +267,7 @@ function requirePendingTradeFor(
   return { ok: true, trade };
 }
 
+/** Execute the pending TradeOffer for the recipient, transferring assets and checking new monopolies. */
 export function applyAcceptTrade(
   state: GameState,
   board: BoardConfig,
@@ -343,6 +345,7 @@ export function applyAcceptTrade(
   };
 }
 
+/** Optional rejection reason, tile-lock, and proposer-mute settings for applyRejectTrade. */
 export interface RejectTradeOptions {
   reason?: TradeRejectReason;
   lockRequestedTiles?: boolean;
@@ -409,6 +412,7 @@ function resolveRejectReason(opts: RejectTradeOptions): TradeRejectReason {
   return opts.reason ?? 'manual';
 }
 
+/** Decline the pending TradeOffer as recipient, recording cooldown backoff and optional tile locks or proposer mutes. */
 export function applyRejectTrade(
   state: GameState,
   board: BoardConfig,
@@ -475,6 +479,7 @@ function toggleTileBlocked(
   return { ...blocked, [playerId]: nextList };
 }
 
+/** Toggle not-for-sale tile locks, proposer mutes, or bot trade auto-decline preferences for a player. */
 export function applyUpdateTradePreferences(
   state: GameState,
   cmd: Extract<GameCommand, { type: 'UPDATE_TRADE_PREFERENCES' }>,
@@ -524,6 +529,7 @@ export function applyUpdateTradePreferences(
   };
 }
 
+/** Withdraw the pending TradeOffer as its original proposer. */
 export function applyCancelTrade(state: GameState, playerId: string): TradeActionResult {
   const pending = requirePendingTradeFor(state, playerId, 'proposer');
   if (!pending.ok) return pending;

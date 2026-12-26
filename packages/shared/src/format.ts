@@ -24,3 +24,9 @@ export function downloadJsonFile(filename: string, jsonText: string): void {
   anchor.click();
   URL.revokeObjectURL(url);
 }
+
+/** Return the next item after current in a readonly tuple/array, wrapping to the first element. */
+export function cycleNext<T>(items: readonly T[], current: T): T {
+  if (items.length === 0) return current;
+  return items[(items.indexOf(current) + 1) % items.length]!;
+}

@@ -31,10 +31,7 @@ test.describe('Save / Load & Import / Delete E2E', () => {
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toBeVisible();
 
-    const slot1Row = dialog
-      .locator('div.rounded-xl')
-      .filter({ hasText: 'Slot 1' })
-      .first();
+    const slot1Row = dialog.locator('div.rounded-xl').filter({ hasText: 'Slot 1' }).first();
     await expect(slot1Row).toBeVisible();
     await slot1Row.getByRole('button', { name: /^(Tải|Load)$/ }).click();
 
@@ -47,9 +44,7 @@ test.describe('Save / Load & Import / Delete E2E', () => {
     expect(errors).toEqual([]);
   });
 
-  test('deletes a save slot and handles invalid JSON import without crashing', async ({
-    page,
-  }) => {
+  test('deletes a save slot and handles invalid JSON import without crashing', async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text());
@@ -69,10 +64,7 @@ test.describe('Save / Load & Import / Delete E2E', () => {
     await expect(dialog).toBeVisible();
 
     // Delete Slot 1
-    const slot1Row = dialog
-      .locator('div.rounded-xl')
-      .filter({ hasText: 'Slot 1' })
-      .first();
+    const slot1Row = dialog.locator('div.rounded-xl').filter({ hasText: 'Slot 1' }).first();
     await slot1Row.getByRole('button', { name: /^(Xoá|Delete)$/ }).click();
 
     // Slot 1 should now be empty (no Load/Delete buttons)
@@ -80,17 +72,13 @@ test.describe('Save / Load & Import / Delete E2E', () => {
       .locator('div.rounded-xl')
       .filter({ hasText: /^(Ô lưu 1|Slot 1)/ })
       .first();
-    await expect(
-      emptySlot1Row.getByRole('button', { name: /^(Tải|Load)$/ }),
-    ).toHaveCount(0);
+    await expect(emptySlot1Row.getByRole('button', { name: /^(Tải|Load)$/ })).toHaveCount(0);
 
     // Import invalid JSON syntax
     const textarea = dialog.locator('textarea');
     await textarea.fill('{not-valid-json');
     await dialog.getByRole('button', { name: /^(Nhập Bản Lưu|Import Save)$/ }).click();
-    await expect(
-      dialog.getByText(/Dữ liệu JSON không hợp lệ|Invalid JSON/),
-    ).toBeVisible();
+    await expect(dialog.getByText(/Dữ liệu JSON không hợp lệ|Invalid JSON/)).toBeVisible();
 
     // Import valid JSON with invalid save schema
     await textarea.fill('{"foo": "bar"}');

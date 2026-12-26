@@ -13,6 +13,7 @@ export const BOARD_HALF = BOARD_SIZE / 2; // 6.0
 export const INNER_HALF = BOARD_HALF - EDGE_DEPTH; // 4.5
 export const TILE_SURFACE_Y = 0.12;
 
+/** World-space position, Y-rotation, and footprint dimensions for a single board tile. */
 export interface TileTransform {
   index: number;
   position: [number, number, number];
@@ -22,6 +23,7 @@ export interface TileTransform {
   isCorner: boolean;
 }
 
+/** Compute the world-space center, rotation, and size for tileIndex (0-39). */
 export function getTileTransform(tileIndex: number): TileTransform {
   const idx = ((tileIndex % 40) + 40) % 40;
   const edgeCenterOffset = BOARD_HALF - EDGE_DEPTH / 2; // 5.25
@@ -123,6 +125,7 @@ function localToWorld(t: TileTransform, lx: number, lz: number): [number, number
   return [wx, TILE_SURFACE_Y, wz];
 }
 
+/** Compute the world-space slot coordinate for a player token on tileIndex, handling Jail vs Just Visiting. */
 export function getTokenSlotPosition(
   tileIndex: number,
   slotIndex: number,
@@ -153,6 +156,7 @@ export function getTokenSlotPosition(
   return localToWorld(t, lx, lz);
 }
 
+/** Compute world-space positions and rotation for 1-4 houses or a hotel (houses === 5) on tileIndex. */
 export function getBuildingPositions(
   tileIndex: number,
   houses: number,
@@ -177,6 +181,7 @@ export function getBuildingPositions(
   return { positions, rotationY: t.rotationY, isHotel: false };
 }
 
+/** Compute the world-space transform for a tile's ownership marker strip. */
 export function getOwnershipMarkerTransform(tileIndex: number): {
   position: [number, number, number];
   rotationY: number;
@@ -207,6 +212,7 @@ function getHorizontalEdgeTile(x: number, isBottom: boolean): number {
   return clampTile(Math.floor(x + INNER_HALF) + 21, 21, 29);
 }
 
+/** Map a world-space (x, z) board hit point to its tileIndex (0-39), or null if outside the track. */
 export function getTileIndexFromWorldPoint(x: number, z: number): number | null {
   if (!isOnBoardTrack(x, z)) return null;
   if (z >= INNER_HALF) return getHorizontalEdgeTile(x, true);

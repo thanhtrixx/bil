@@ -11,27 +11,31 @@ import {
 } from '@bil/engine';
 import {
   addBotSeat,
-  allowEmote,
-  applyAutomatedCommand,
-  BOT_TURN_DELAY_MS,
-  type CreateRoomBody,
   createInitialRoom,
-  dispatchPlayerCommand,
-  extendTurnTimer,
-  IDLE_TIMEOUT_MS,
   joinRoom,
-  type RoomInternalState,
-  type RoomPreview,
   rematchRoom,
   removeSeat,
-  resumeControl,
   setSeatConnected,
-  startGame,
-  toRedactedSnapshot,
-  toRoomPreview,
   updateRoomConfig,
   updateSeat,
-} from './_internal/roomLogic';
+} from './_internal/lobbyLogic';
+import {
+  allowEmote,
+  applyAutomatedCommand,
+  dispatchPlayerCommand,
+  extendTurnTimer,
+  resumeControl,
+  startGame,
+} from './_internal/matchLogic';
+import {
+  BOT_TURN_DELAY_MS,
+  type CreateRoomBody,
+  IDLE_TIMEOUT_MS,
+  type RoomInternalState,
+  type RoomPreview,
+  toRedactedSnapshot,
+  toRoomPreview,
+} from './_internal/roomTypes';
 import { chooseTimeoutCommand } from './_internal/timeoutAction';
 
 interface WsAttachment {
@@ -43,6 +47,7 @@ export class GameRoomDO extends DurableObject<Env> {
   private room: RoomInternalState | null = null;
   private emoteHistory = new Map<string, number[]>();
 
+  /** Restore persisted room state from Durable Object SQLite storage before handling requests. */
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {

@@ -1,12 +1,19 @@
 import {
   type ClientWsMessage,
   type MapId,
+  type RoomPreview,
+  RoomPreviewSchema,
   type RoomSnapshot,
   type ServerWsMessage,
   ServerWsMessageSchema,
   type TokenKind,
 } from '@bil/engine';
-import type { RoomConnectionStatus } from '@bil/shared';
+import {
+  type RoomConnectionStatus,
+  readStoredJson,
+  removeStoredKey,
+  writeStoredJson,
+} from '@bil/shared';
 
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 8000] as const;
 
@@ -72,36 +79,11 @@ function getSeatStorageKey(roomCode: string): string {
 }
 
 function loadStoredSeat(roomCode: string): StoredSeatCredentials | null {
-  try {
-    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return null;
-    const raw = window.localStorage.getItem(getSeatStorageKey(roomCode));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StoredSeatCredentials> | null;
-    if (parsed && typeof parsed.seatToken === 'string' && typeof parsed.playerId === 'string') {
-      return { seatToken: parsed.seatToken, playerId: parsed.playerId };
-    }
-  } catch {
-    // Ignore storage errors
+  const parsed = readStoredJson<Partial<StoredSeatCredentials>>(getSeatStorageKey(roomCode));
+  if (parsed && typeof parsed.seatToken === 'string' && typeof parsed.playerId === 'string') {
+    return { seatToken: parsed.seatToken, playerId: parsed.playerId };
   }
   return null;
-}
-
-function saveStoredSeat(roomCode: string, creds: StoredSeatCredentials): void {
-  try {
-    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
-    window.localStorage.setItem(getSeatStorageKey(roomCode), JSON.stringify(creds));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function clearStoredSeat(roomCode: string): void {
-  try {
-    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
-    window.localStorage.removeItem(getSeatStorageKey(roomCode));
-  } catch {
-    // Ignore storage errors
-  }
 }
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
@@ -123,6 +105,7 @@ export class RemoteGameSession {
   private reconnectTimer: number | null = null;
   private explicitDisconnect = false;
 
+  /** Create a RemoteGameSession with optional lifecycle and message callbacks. */
   constructor(callbacks: RemoteSessionCallbacks = {}) {
     this.callbacks = callbacks;
   }
@@ -141,7 +124,7 @@ export class RemoteGameSession {
       }),
     });
     const created = await parseJsonOrThrow<CreateRoomResult>(res);
-    saveStoredSeat(created.roomCode, {
+    writeStoredJson(getSeatStorageKey(created.roomCode), {
       seatToken: created.seatToken,
       playerId: created.playerId,
     });
@@ -149,10 +132,11 @@ export class RemoteGameSession {
   }
 
   /** Fetch public room preview metadata via GET /api/rooms/:code. */
-  async getRoomPreview(code: string): Promise<RoomSnapshot> {
+  async getRoomPreview(code: string): Promise<RoomPreview> {
     const normalized = code.trim().toUpperCase();
     const res = await fetch(`${this.baseUrl}/api/rooms/${encodeURIComponent(normalized)}`);
-    return parseJsonOrThrow<RoomSnapshot>(res);
+    const raw = await parseJsonOrThrow<unknown>(res);
+    return RoomPreviewSchema.parse(raw);
   }
 
   /** Connect to a room WebSocket and send JOIN_ROOM (reusing any stored seatToken for F5 reconnect). */
@@ -216,7 +200,7 @@ export class RemoteGameSession {
       this.ws = null;
       if (ev.code === 4001) {
         this.explicitDisconnect = true;
-        clearStoredSeat(code);
+        removeStoredKey(getSeatStorageKey(code));
       }
       this.handleSocketClose();
     };
@@ -242,7 +226,10 @@ export class RemoteGameSession {
   private dispatchMessage(roomCode: string, msg: ServerWsMessage): void {
     switch (msg.type) {
       case 'WELCOME':
-        saveStoredSeat(roomCode, { seatToken: msg.seatToken, playerId: msg.playerId });
+        writeStoredJson(getSeatStorageKey(roomCode), {
+          seatToken: msg.seatToken,
+          playerId: msg.playerId,
+        });
         this.callbacks.onWelcome?.(msg);
         break;
       case 'ROOM_SYNC':
@@ -259,7 +246,7 @@ export class RemoteGameSession {
         break;
       case 'ERROR':
         if (msg.code === 'INVALID_SEAT_TOKEN' || msg.code === 'REMOVED_FROM_ROOM') {
-          clearStoredSeat(roomCode);
+          removeStoredKey(getSeatStorageKey(roomCode));
           if (msg.code === 'REMOVED_FROM_ROOM') {
             this.explicitDisconnect = true;
           }

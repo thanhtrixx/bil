@@ -10,8 +10,7 @@
     "types": "wrangler types"
   },
   "dependencies": {
-    "@bil/engine": "workspace:*",
-    "zod": "^4.3.6"
+    "@bil/engine": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.8.2",

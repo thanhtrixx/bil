@@ -1,19 +1,15 @@
 import { ROOM_CODE_ALPHABET, RoomCodeSchema } from '@bil/engine';
 import { describe, expect, it } from 'vitest';
+import { addBotSeat, createInitialRoom, joinRoom, rematchRoom } from '../_internal/lobbyLogic';
 import {
-  addBotSeat,
   allowEmote,
   applyAutomatedCommand,
-  createInitialRoom,
   dispatchPlayerCommand,
   extendTurnTimer,
-  generateRoomCode,
-  joinRoom,
-  rematchRoom,
   resumeControl,
   startGame,
-  toRedactedSnapshot,
-} from '../_internal/roomLogic';
+} from '../_internal/matchLogic';
+import { generateRoomCode, toRedactedSnapshot } from '../_internal/roomTypes';
 import { chooseTimeoutCommand } from '../_internal/timeoutAction';
 
 describe('roomLogic', () => {

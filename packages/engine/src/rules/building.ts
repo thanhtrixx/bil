@@ -151,6 +151,7 @@ export function canBuildHouse(
   return { ok: true };
 }
 
+/** Deduct houseCost and add one house (or upgrade 4 houses to a hotel) on a street; caller must validate via canBuildHouse first. */
 export function applyBuildHouse(
   state: GameState,
   board: BoardConfig,
@@ -204,6 +205,7 @@ export function canSellHouse(
   return { ok: true };
 }
 
+/** Sell one house (or downgrade a hotel to 4 houses) for 50% of houseCost; caller must validate via canSellHouse first. */
 export function applySellHouse(
   state: GameState,
   board: BoardConfig,
@@ -266,6 +268,7 @@ export function canMortgage(
   return { ok: true };
 }
 
+/** Mark an owned property as mortgaged and credit 50% of its base price; caller must validate via canMortgage first. */
 export function applyMortgage(
   state: GameState,
   board: BoardConfig,
@@ -307,6 +310,7 @@ export function canUnmortgage(
   return { ok: true };
 }
 
+/** Clear mortgage status on an owned property for 110% of its mortgage value; caller must validate via canUnmortgage first. */
 export function applyUnmortgage(
   state: GameState,
   board: BoardConfig,

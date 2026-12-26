@@ -1,3 +1,4 @@
+import { BOT_PERSONALITIES, MAP_IDS, TOKEN_KINDS } from '@bil/shared';
 import { z } from 'zod';
 
 /** Zod schema for supported UI/board localization codes. */
@@ -5,7 +6,8 @@ export const LanguageSchema = z.enum(['vi', 'en']);
 /** Supported UI/board localization codes. */
 export type Language = z.infer<typeof LanguageSchema>;
 
-const LocalizedTextSchema = z.object({
+/** Zod schema for bilingual Vietnamese/English string pairs. */
+export const LocalizedTextSchema = z.object({
   vi: z.string(),
   en: z.string(),
 });
@@ -13,11 +15,12 @@ const LocalizedTextSchema = z.object({
 export type LocalizedText = z.infer<typeof LocalizedTextSchema>;
 
 /** Zod schema for playable Monopoly board edition identifiers. */
-export const MapIdSchema = z.enum(['vietnam', 'international']);
+export const MapIdSchema = z.enum(MAP_IDS);
 /** Identifier for playable Monopoly board editions. */
 export type MapId = z.infer<typeof MapIdSchema>;
 
-const ColorGroupSchema = z.enum([
+/** Zod schema for the 8 Monopoly street color groups. */
+export const ColorGroupSchema = z.enum([
   'brown',
   'lightBlue',
   'pink',
@@ -46,15 +49,16 @@ export const COLOR_GROUP_HEX: Record<ColorGroup, string> = {
 };
 
 /** Zod schema for 3D player token mesh identifiers. */
-export const TokenKindSchema = z.enum(['tophat', 'car', 'ship', 'crown', 'rocket', 'gem']);
+export const TokenKindSchema = z.enum(TOKEN_KINDS);
 /** 3D player token mesh identifier. */
 export type TokenKind = z.infer<typeof TokenKindSchema>;
 
 /** Zod schema for AI bot risk/spending personality profiles. */
-export const BotPersonalitySchema = z.enum(['conservative', 'balanced', 'aggressive']);
+export const BotPersonalitySchema = z.enum(BOT_PERSONALITIES);
 /** AI bot risk/spending personality profile. */
 export type BotPersonality = z.infer<typeof BotPersonalitySchema>;
 
+/** Discriminator for the 10 Monopoly board tile categories. */
 export type TileKind =
   | 'go'
   | 'street'
@@ -67,12 +71,14 @@ export type TileKind =
   | 'freeParking'
   | 'goToJail';
 
+/** Common index, kind, and localized name fields shared by all board tiles. */
 export interface BaseTileConfig {
   index: number;
   kind: TileKind;
   name: LocalizedText;
 }
 
+/** Purchasable color-group street tile with house cost and 6-tier rent schedule. */
 export interface StreetTileConfig extends BaseTileConfig {
   kind: 'street';
   group: ColorGroup;
@@ -82,6 +88,7 @@ export interface StreetTileConfig extends BaseTileConfig {
   rents: [number, number, number, number, number, number];
 }
 
+/** Purchasable railroad/station tile with rent scaling by number owned (1-4). */
 export interface StationTileConfig extends BaseTileConfig {
   kind: 'station';
   price: number;
@@ -89,27 +96,36 @@ export interface StationTileConfig extends BaseTileConfig {
   rents: [number, number, number, number];
 }
 
+/** Purchasable utility tile whose rent scales with dice roll (4x or 10x). */
 export interface UtilityTileConfig extends BaseTileConfig {
   kind: 'utility';
   price: number;
 }
 
+/** Fixed-amount tax tile payable to the bank (or Free Parking jackpot). */
 export interface TaxTileConfig extends BaseTileConfig {
   kind: 'tax';
   amount: number;
 }
 
+/** Non-purchasable action or corner tile (GO, Chance, Chest, Jail, Free Parking, Go To Jail). */
 export interface SpecialTileConfig extends BaseTileConfig {
   kind: 'go' | 'chance' | 'chest' | 'jail' | 'freeParking' | 'goToJail';
 }
 
+/** Discriminated union of all board tile configurations. */
 export type TileConfig =
   StreetTileConfig | StationTileConfig | UtilityTileConfig | TaxTileConfig | SpecialTileConfig;
 
+/** Union of purchasable tile configurations (street, station, or utility). */
 export type BuyableTileConfig = StreetTileConfig | StationTileConfig | UtilityTileConfig;
 
-export type CardDeckType = 'chance' | 'chest';
+/** Zod schema for the two Monopoly card decks ('chance' | 'chest'). */
+export const CardDeckTypeSchema = z.enum(['chance', 'chest']);
+/** Identifier for the two Monopoly card decks ('chance' | 'chest'). */
+export type CardDeckType = z.infer<typeof CardDeckTypeSchema>;
 
+/** Discriminated union of deterministic Chance/Community Chest card effects. */
 export type CardEffect =
   | { type: 'moveTo'; tileIndex: number; collectGo: boolean }
   | { type: 'moveNearest'; targetKind: 'station' | 'utility' }
@@ -121,6 +137,7 @@ export type CardEffect =
   | { type: 'goToJail' }
   | { type: 'getOutOfJailFree' };
 
+/** Single Chance or Community Chest card definition with localized text and effect. */
 export interface CardConfig {
   id: string;
   deck: CardDeckType;
@@ -128,6 +145,7 @@ export interface CardConfig {
   effect: CardEffect;
 }
 
+/** Complete 40-tile board definition, economy constants, and card decks for a MapId. */
 export interface BoardConfig {
   id: MapId;
   name: LocalizedText;
@@ -200,6 +218,7 @@ const DebtStateSchema = z.object({
 /** Pending unpaid debt that must be settled via liquidation or bankruptcy. */
 export type DebtState = z.infer<typeof DebtStateSchema>;
 
+/** Zod schema for TRADE_REJECTED reason codes. */
 export const TradeRejectReasonSchema = z.enum([
   'low_value',
   'protects_monopoly',
@@ -302,8 +321,10 @@ export const GameStateSchema = z.object({
   autoDeclineBotTrades: z.record(z.string(), z.boolean()).optional(),
 });
 
+/** Complete deterministic Monopoly match state validated by GameStateSchema. */
 export type GameState = z.infer<typeof GameStateSchema>;
 
+/** Initial player seat configuration (name, bot/human, token, color) for match creation. */
 export interface PlayerSetupConfig {
   id: string;
   name: string;
@@ -313,6 +334,7 @@ export interface PlayerSetupConfig {
   color: string;
 }
 
+/** Match initialization parameters passed to createInitialState or LocalGameSession. */
 export interface GameSetupConfig {
   mapId: MapId;
   seed: number;

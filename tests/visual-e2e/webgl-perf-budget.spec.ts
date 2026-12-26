@@ -46,7 +46,7 @@ test.describe('WebGL Performance Budget & GPU Leak Gate', () => {
     const baseline = await page.evaluate(() => window.__BIL_DEBUG__?.getPerfStats());
 
     for (let i = 0; i < 6; i++) {
-      const s = i % 2 === 0 ? 'overview-international' : 'overview-vietnam';
+      const s = i % 2 === 0 ? ('overview-international' as const) : ('overview-vietnam' as const);
       await page.evaluate((sc) => window.__BIL_DEBUG__?.loadScenario(sc), s);
       await page.evaluate(() => window.__BIL_DEBUG__?.waitForIdle());
     }

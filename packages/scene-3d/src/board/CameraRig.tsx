@@ -90,6 +90,7 @@ function followActiveHop(
   controls.update();
 }
 
+/** OrbitControls camera controller supporting presets, active-hop auto-follow, and attract-mode orbit. */
 export function CameraRig({
   cameraOverride,
   autoFollowCamera = true,

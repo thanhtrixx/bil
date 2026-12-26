@@ -16,6 +16,7 @@ import {
 type BankruptcyResult =
   { ok: true; state: GameState; events: DomainEvent[] } | { ok: false; error: string };
 
+/** Pay off pendingDebt in full from debtor's cash during DEBT_RESOLUTION and resume the appropriate turn phase. */
 export function applyDebtSettlement(state: GameState, playerId: string): BankruptcyResult {
   if (state.phase !== 'DEBT_RESOLUTION' || !state.pendingDebt) {
     return { ok: false, error: 'No pending debt' };
@@ -234,6 +235,7 @@ function eliminatePlayerAndTransfer(
   return finalizePostBankruptcyTurn(interimState, events, preservePhaseIfActiveAlive);
 }
 
+/** Eliminate the debtor during DEBT_RESOLUTION, liquidating buildings and transferring remaining assets to the creditor or bank. */
 export function applyBankruptcy(
   state: GameState,
   board: BoardConfig,

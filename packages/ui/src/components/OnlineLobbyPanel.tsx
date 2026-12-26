@@ -1,9 +1,10 @@
 import { type Language, MAPS, type RoomSeat, type RoomSnapshot, type TokenKind } from '@bil/engine';
+import * as shared from '@bil/shared';
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/translations';
-import { GameButton, GameIcon, GameSwitch, TokenIcon } from '../primitives';
+import { GameButton, GameIcon, TokenIcon } from '../primitives';
 import type { OnlineLobbyProps } from '../types';
-import * as lobby from './_internal/lobbyConstants';
+import { HouseRulesFields } from './_internal/HouseRulesFields';
 import { ConnectionStatusBadge } from './_internal/OnlineHudParts';
 
 const TURN_TIMER_OPTIONS: readonly number[] = [30, 45, 60, 90];
@@ -34,7 +35,7 @@ function OnlineEntryForm({
           type="button"
           onClick={() => {
             onClickSound?.();
-            setToken((cur) => lobby.cycleNext(lobby.TOKEN_KINDS, cur));
+            setToken((cur) => shared.cycleNext(shared.TOKEN_KINDS, cur));
           }}
           className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-amber-200/50 text-white shadow"
           style={{ backgroundColor: color }}
@@ -52,7 +53,7 @@ function OnlineEntryForm({
           className="game-panel-inset min-w-[140px] flex-1 rounded-xl px-3 py-2 text-sm font-bold text-amber-50 focus:border-amber-400/70 focus:outline-none"
         />
         <div className="flex items-center gap-1">
-          {lobby.PLAYER_COLORS.map((hex) => (
+          {shared.PLAYER_COLORS.map((hex) => (
             <button
               key={hex}
               type="button"
@@ -181,7 +182,7 @@ function OnlineSeatCard({
         disabled={!isSelf}
         onClick={() => {
           onClickSound?.();
-          onUpdateSeat({ token: lobby.cycleNext(lobby.TOKEN_KINDS, seat.token) });
+          onUpdateSeat({ token: shared.cycleNext(shared.TOKEN_KINDS, seat.token) });
         }}
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-100/50 text-white ${
           isSelf ? 'cursor-pointer hover:scale-105' : 'cursor-default'
@@ -228,7 +229,7 @@ function OnlineSeatCard({
           type="button"
           onClick={() => {
             onClickSound?.();
-            onUpdateSeat({ color: lobby.cycleNext(lobby.PLAYER_COLORS, seat.color) });
+            onUpdateSeat({ color: shared.cycleNext(shared.PLAYER_COLORS, seat.color) });
           }}
           className="h-5 w-5 shrink-0 cursor-pointer rounded-full border border-white/50"
           style={{ backgroundColor: seat.color }}
@@ -271,7 +272,7 @@ function OnlineHostSettings({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-bold text-amber-200/85">{t.selectMap}</span>
         <div className="flex gap-1.5">
-          {lobby.MAP_IDS.map((id) => (
+          {shared.MAP_IDS.map((id) => (
             <GameButton
               key={id}
               variant={room.mapId === id ? 'gold' : 'wood'}
@@ -308,49 +309,14 @@ function OnlineHostSettings({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <GameSwitch
-          label={t.fastMode}
-          checked={room.houseRules.fastMode}
-          disabled={!isHost}
-          onChange={(checked) => onUpdateRoomConfig({ houseRules: { fastMode: checked } })}
-        />
-        <GameSwitch
-          label={t.freeParkingJackpot}
-          checked={room.houseRules.freeParkingJackpot}
-          disabled={!isHost}
-          onChange={(checked) =>
-            onUpdateRoomConfig({ houseRules: { freeParkingJackpot: checked } })
-          }
-        />
-        <GameSwitch
-          label={t.doubleGoOnExactLand}
-          checked={room.houseRules.doubleGoOnExactLand}
-          disabled={!isHost}
-          onChange={(checked) =>
-            onUpdateRoomConfig({ houseRules: { doubleGoOnExactLand: checked } })
-          }
-        />
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/15 bg-[#120d0a]/70 px-2.5 py-1.5 text-xs text-amber-50">
-          <span className="truncate font-medium">{t.maxTurnsLabel}</span>
-          <div className="flex shrink-0 items-center gap-1">
-            {lobby.MAX_TURN_OPTIONS.map((opt) => (
-              <GameButton
-                key={opt.label}
-                variant={room.houseRules.maxTurns === opt.value ? 'gold' : 'ghost'}
-                size="sm"
-                disabled={!isHost}
-                onClick={() => {
-                  onClickSound?.();
-                  onUpdateRoomConfig({ houseRules: { maxTurns: opt.value } });
-                }}
-              >
-                {opt.label}
-              </GameButton>
-            ))}
-          </div>
-        </div>
-      </div>
+      <HouseRulesFields
+        houseRules={room.houseRules}
+        language={language}
+        disabled={!isHost}
+        variant="online"
+        onChangeRule={(patch) => onUpdateRoomConfig({ houseRules: patch })}
+        onClickSound={onClickSound}
+      />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import type { SaveSlotId, SaveSlotMeta } from '../types';
 import { SaveSlotRow } from './_internal/SaveSlotRow';
 import { ModalDialog } from './ModalDialog';
 
+/** Props for SaveLoadModal managing local save slots and JSON import/export. */
 export interface SaveLoadModalProps {
   open: boolean;
   mode: 'lobby' | 'ingame';

@@ -22,6 +22,30 @@ module.exports = {
       to: { path: '^$1/$2/src/[^/]+/_internal/', pathNot: '^$1/$2/src/$3/' },
     },
     {
+      name: 'no-cross-package-deep-import',
+      comment: 'Cross-package imports must go through @bil/* entry points, not another package src/ files.',
+      severity: 'error',
+      from: { path: '^(packages|apps)/([^/]+)/src/' },
+      to: {
+        path: '^packages/[^/]+/src/(?!index\\.ts$|primitives/index\\.ts$)',
+        pathNot: '^$1/$2/src/',
+      },
+    },
+    {
+      name: 'ui-no-audio',
+      comment: '@bil/ui must not import @bil/audio.',
+      severity: 'error',
+      from: { path: '^packages/ui/' },
+      to: { path: '^packages/audio/' },
+    },
+    {
+      name: 'web-no-worker',
+      comment: '@bil/web must not import @bil/worker.',
+      severity: 'error',
+      from: { path: '^apps/web/' },
+      to: { path: '^apps/worker/' },
+    },
+    {
       name: 'shared-must-be-leaf',
       comment: '@bil/shared must remain 100% pure with zero workspace or framework dependencies.',
       severity: 'error',

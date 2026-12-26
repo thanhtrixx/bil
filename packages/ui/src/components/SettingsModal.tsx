@@ -4,6 +4,7 @@ import { useT } from '../i18n/translations';
 import { GameButton, GameIcon, type GameIconName, GameSwitch } from '../primitives';
 import { ModalDialog } from './ModalDialog';
 
+/** Props for SettingsModal configuring audio, graphics quality, language, and gameplay toggles. */
 export interface SettingsModalProps {
   open: boolean;
   language: Language;

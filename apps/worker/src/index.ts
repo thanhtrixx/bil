@@ -1,5 +1,5 @@
-import { RoomCodeSchema } from '@bil/engine';
-import { CreateRoomBodySchema, generateRoomCode } from './_internal/roomLogic';
+import { CreateRoomBodySchema, RoomCodeSchema } from '@bil/engine';
+import { generateRoomCode } from './_internal/roomTypes';
 import { GameRoomDO } from './GameRoomDO';
 
 export { GameRoomDO };

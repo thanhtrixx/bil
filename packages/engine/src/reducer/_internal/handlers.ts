@@ -44,6 +44,7 @@ import type {
   StreetTileConfig,
 } from '../../types';
 
+/** Discriminated result returned by applyCommand and command handlers, containing next state and events on success. */
 export type ApplyCommandResult =
   { ok: true; state: GameState; events: DomainEvent[] } | { ok: false; error: string };
 

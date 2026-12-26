@@ -26,6 +26,7 @@ function requireActiveAuctionTurn(
   return { ok: true, auction: state.auction };
 }
 
+/** Enter AUCTION phase for tileIndex with non-bankrupt players ordered from the active player. */
 export function startAuction(
   state: GameState,
   tileIndex: number,
@@ -64,6 +65,7 @@ function nextActiveBidder(auction: AuctionState, afterId: string): string {
   return list[(idx + 1) % list.length]!;
 }
 
+/** Record a higher bid from the current turn bidder and advance turn or finalize win if only one bidder remains. */
 export function applyPlaceBid(
   state: GameState,
   playerId: string,
@@ -106,6 +108,7 @@ export function applyPlaceBid(
   };
 }
 
+/** Withdraw the current turn bidder from the auction, ending in no-sale or awarding the property to the sole remaining high bidder. */
 export function applyPassAuction(
   state: GameState,
   playerId: string,

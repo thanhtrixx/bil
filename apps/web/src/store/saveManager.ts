@@ -1,4 +1,5 @@
 import { type DomainEvent, type GameState, GameStateSchema } from '@bil/engine';
+import { readStoredJson, writeStoredJson } from '@bil/shared';
 import type { SaveSlotId, SaveSlotMeta } from '@bil/ui';
 
 const SAVES_KEY = 'bil:saves:v1';
@@ -13,34 +14,26 @@ interface StoredSaveRecord {
 type SavesStoreMap = Partial<Record<SaveSlotId, StoredSaveRecord>>;
 
 function readSavesMap(): SavesStoreMap {
-  try {
-    const raw = localStorage.getItem(SAVES_KEY);
-    if (raw) {
-      return JSON.parse(raw) as SavesStoreMap;
+  const raw = readStoredJson<SavesStoreMap>(SAVES_KEY);
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw;
+  }
+  // Migrate legacy autosave if present
+  const legacy = readStoredJson<unknown>(LEGACY_AUTOSAVE_KEY);
+  if (legacy) {
+    const parsed = GameStateSchema.safeParse(legacy);
+    if (parsed.success) {
+      const record = buildRecord('autosave', parsed.data, 'Auto-Save');
+      const map: SavesStoreMap = { autosave: record };
+      writeSavesMap(map);
+      return map;
     }
-    // Migrate legacy autosave if present
-    const legacy = localStorage.getItem(LEGACY_AUTOSAVE_KEY);
-    if (legacy) {
-      const parsed = GameStateSchema.safeParse(JSON.parse(legacy));
-      if (parsed.success) {
-        const record = buildRecord('autosave', parsed.data, 'Auto-Save');
-        const map: SavesStoreMap = { autosave: record };
-        writeSavesMap(map);
-        return map;
-      }
-    }
-  } catch {
-    // Ignore corrupted storage
   }
   return {};
 }
 
 function writeSavesMap(map: SavesStoreMap): void {
-  try {
-    localStorage.setItem(SAVES_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage quota errors
-  }
+  writeStoredJson(SAVES_KEY, map);
 }
 
 function buildRecord(
@@ -69,6 +62,7 @@ function buildRecord(
   };
 }
 
+/** Return metadata for all local save slots (autosave and slot-1..4) without loading full states. */
 export function listSaveSlots(): Partial<Record<SaveSlotId, SaveSlotMeta | null>> {
   const map = readSavesMap();
   return {
@@ -80,6 +74,7 @@ export function listSaveSlots(): Partial<Record<SaveSlotId, SaveSlotMeta | null>
   };
 }
 
+/** Persist GameState and optional recent events to a localStorage save slot and return updated metadata. */
 export function saveToSlot(
   slotId: SaveSlotId,
   state: GameState,
@@ -92,6 +87,7 @@ export function saveToSlot(
   return listSaveSlots();
 }
 
+/** Load and Zod-validate a saved GameState and up to 300 recent events from localStorage, or null if invalid. */
 export function loadSlotWithEvents(
   slotId: SaveSlotId,
 ): { state: GameState; events: DomainEvent[] } | null {
@@ -108,6 +104,7 @@ function loadFromSlot(slotId: SaveSlotId): GameState | null {
   return loadSlotWithEvents(slotId)?.state ?? null;
 }
 
+/** Remove a local save slot from localStorage and return updated slot metadata. */
 export function deleteSlot(slotId: SaveSlotId): Partial<Record<SaveSlotId, SaveSlotMeta | null>> {
   const map = readSavesMap();
   delete map[slotId];
@@ -115,12 +112,14 @@ export function deleteSlot(slotId: SaveSlotId): Partial<Record<SaveSlotId, SaveS
   return listSaveSlots();
 }
 
+/** Serialize a saved slot's GameState as pretty-printed JSON, or null if missing/invalid. */
 export function exportSlotJson(slotId: SaveSlotId): string | null {
   const state = loadFromSlot(slotId);
   if (!state) return null;
   return JSON.stringify(state, null, 2);
 }
 
+/** Parse and Zod-validate a raw JSON save string into a GameState, returning a discriminated result. */
 export function importSaveJson(
   rawText: string,
 ): { ok: true; state: GameState } | { ok: false; error: string } {

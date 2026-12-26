@@ -15,6 +15,7 @@ import { ColorGroupDot, GameButton, GameIcon } from '../primitives';
 import type { CommandDispatch } from './_internal/propertyActions';
 import { ModalDialog } from './ModalDialog';
 
+/** Props for DebtAssistantModal guiding a debtor through liquidation, rescue trade, or bankruptcy. */
 export interface DebtAssistantModalProps {
   open: boolean;
   gameState: GameState;

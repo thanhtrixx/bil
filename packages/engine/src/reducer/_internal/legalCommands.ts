@@ -10,6 +10,7 @@ import {
 } from '../../rules/helpers';
 import type { BoardConfig, GameState, PlayerState } from '../../types';
 
+/** Return indices of street tiles where playerId can currently build a house or hotel. */
 export function getBuildableTiles(state: GameState, playerId: string): number[] {
   const board = getBoardConfig(state.mapId);
   return board.tiles
@@ -17,6 +18,7 @@ export function getBuildableTiles(state: GameState, playerId: string): number[] 
     .map((t) => t.index);
 }
 
+/** Return indices of street tiles where playerId can currently sell a house or downgrade a hotel. */
 export function getSellableTiles(state: GameState, playerId: string): number[] {
   const board = getBoardConfig(state.mapId);
   return board.tiles
@@ -24,6 +26,7 @@ export function getSellableTiles(state: GameState, playerId: string): number[] {
     .map((t) => t.index);
 }
 
+/** Return indices of owned tiles that playerId can currently mortgage. */
 export function getMortgageableTiles(state: GameState, playerId: string): number[] {
   const board = getBoardConfig(state.mapId);
   return board.tiles
@@ -31,6 +34,7 @@ export function getMortgageableTiles(state: GameState, playerId: string): number
     .map((t) => t.index);
 }
 
+/** Return indices of mortgaged tiles that playerId can currently unmortgage. */
 export function getUnmortgageableTiles(state: GameState, playerId: string): number[] {
   const board = getBoardConfig(state.mapId);
   return board.tiles
@@ -138,6 +142,7 @@ function appendConcedeIfAllowed(
   return legal;
 }
 
+/** Return the list of GameCommandType values currently legal for playerId in state. */
 export function getLegalCommandTypes(state: GameState, playerId: string): GameCommandType[] {
   if (state.phase === 'GAME_OVER') return [];
   const player = getPlayer(state, playerId);

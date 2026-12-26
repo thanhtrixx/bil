@@ -2,7 +2,7 @@ import type { MapId } from '@bil/engine';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { buildInternationalLandmarks } from './_internal/internationalLandmarks';
+import { buildInternationalTransitLandmarks } from './_internal/internationalTransitLandmarks';
 import { optimizeLandmarkGroup } from './_internal/landmarkBatcherGen2';
 import { addTileParts, BRASS, type LandmarkBuckets } from './_internal/landmarkHelpers';
 import {
@@ -11,8 +11,8 @@ import {
   disposeLandmarkMaterials,
   type LandmarkAnimRig,
 } from './_internal/landmarkMaterialsGen2';
-import { buildVietnamLandmarks } from './_internal/vietnamLandmarks';
 import { buildVietnamLandmarksGen2 } from './_internal/vietnamLandmarksGen2';
+import { buildVietnamTransitLandmarks } from './_internal/vietnamTransitLandmarks';
 import { buildWorldLandmarksGen2 } from './_internal/worldLandmarksGen2';
 import { mergeColoredParts } from './geometryUtils';
 
@@ -245,9 +245,9 @@ export function LandmarksLayer({ mapId }: LandmarksLayerProps) {
     const b: LandmarkBuckets = { matte: [], accent: [], emissive: [] };
     buildCornerLandmarks(b);
     if (mapId === 'vietnam') {
-      buildVietnamLandmarks(b);
+      buildVietnamTransitLandmarks(b);
     } else {
-      buildInternationalLandmarks(b);
+      buildInternationalTransitLandmarks(b);
     }
 
     const landmarkAnim: LandmarkAnimRig = { halos: [], flames: [], spinners: [] };

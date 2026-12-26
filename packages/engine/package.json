@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@bil/shared": "workspace:*",
     "zod": "^4.3.6"
   },
   "devDependencies": {

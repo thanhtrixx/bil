@@ -7,6 +7,7 @@ export function normalizeSeed(seed: number): number {
   return s === 0 ? 0x6d2b79f5 : s;
 }
 
+/** Advance the Mulberry32 PRNG by one step, returning a uniform [0, 1) float and next 32-bit unsigned state. */
 export function nextRandom(rngState: number): { value: number; nextState: number } {
   const nextState = (rngState + 0x6d2b79f5) | 0;
   let t = Math.imul(nextState ^ (nextState >>> 15), 1 | nextState);
@@ -15,11 +16,13 @@ export function nextRandom(rngState: number): { value: number; nextState: number
   return { value, nextState: nextState >>> 0 };
 }
 
+/** Roll a fair 6-sided die (1-6) deterministically from rngState, returning the die value and next state. */
 export function rollDie(rngState: number): { die: number; nextState: number } {
   const { value, nextState } = nextRandom(rngState);
   return { die: Math.floor(value * 6) + 1, nextState };
 }
 
+/** Return a deterministically Fisher-Yates shuffled copy of items and the updated rngState. */
 export function shuffleArray<T>(
   items: readonly T[],
   rngState: number,

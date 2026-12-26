@@ -7,7 +7,7 @@ import {
 } from './landmarkHelpers';
 
 /** Populate Vietnam transit stations (5, 15, 25, 35) and utilities (12, 28). */
-export function buildVietnamLandmarks(b: LandmarkBuckets): void {
+export function buildVietnamTransitLandmarks(b: LandmarkBuckets): void {
   // 5: Ga Ha Noi — French colonial arched station facade
   addLandmark(
     5,

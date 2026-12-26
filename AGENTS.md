@@ -49,13 +49,14 @@ Available in browser & Playwright tests:
 
 ## 7. Verification Gate (Definition of Done)
 A task is **NOT complete** until `pnpm run check` exits with code `0` (and `pnpm run verify:all` passes for UI/3D/build changes):
-- `catalog` / `catalog:check`: `SYMBOL_CATALOG.md` matches the AST.
-- `lint` / `lint:ci`: Zero Biome lint, format, or cognitive complexity (`<= 10`) errors.
-- `types`: Zero `tsc --noEmit` errors across all workspaces.
-- `arch`: Zero `dependency-cruiser` boundary, circular, or `_internal/` violations.
+- `catalog` / `catalog:check`: `SYMBOL_CATALOG.md` matches the AST and enforces `--strict-jsdoc` (every exported symbol must have JSDoc).
+- `lint` / `lint:ci`: Zero Biome lint, format, `useExhaustiveDependencies`, or cognitive complexity (`<= 10`) errors across `packages`, `apps`, `scripts`, and `tests`.
+- `types`: Zero `tsc --noEmit` errors across all workspaces and `tsconfig.tools.json` (`scripts/`, `tests/`, `playwright.config.ts`).
+- `arch`: Zero `dependency-cruiser` boundary, circular, deep-import, or `_internal/` violations.
 - `dead`: Zero `knip` unused files, exports, types, or dependencies.
 - `dup`: Zero `jscpd` duplicate-code clones (`threshold: 0`).
-- `test:engine`: All Vitest engine & fuzz determinism tests pass.
+- `health`: Zero `check-code-health.ts` violations (i18n parity, engine purity, scene-3d GPU hygiene, public catalog coverage, and file-size ratchet).
+- `test:engine` & `test:worker`: All Vitest engine, fuzz determinism, and worker Durable Object tests pass.
 - `verify:all`: Full `check:ci` + production `build` + Playwright visual regression & WebGL budget tests.
 
 ## 8. Cloud ↔ Local Sync (`ssync`)

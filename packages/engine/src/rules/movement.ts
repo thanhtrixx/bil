@@ -17,6 +17,7 @@ import {
 } from './helpers';
 import { calculateRent } from './rent';
 
+/** Move playerId directly to Jail (tile 10), clear doublesCount, set POST_ROLL phase, and emit movement/jail events. */
 export function sendPlayerToJail(
   state: GameState,
   playerId: string,

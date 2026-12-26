@@ -31,6 +31,7 @@ export function getOwnership(state: GameState, tileIndex: number): PropertyOwner
   return state.properties[String(tileIndex)];
 }
 
+/** Remove specified tile indices from all players' tradeBlockedTiles lists when ownership changes. */
 export function clearBlockedTilesForIndices(
   tradeBlockedTiles: Record<string, number[]> | undefined,
   tileIndices: readonly number[],
@@ -47,6 +48,7 @@ export function clearBlockedTilesForIndices(
   return changed ? next : tradeBlockedTiles;
 }
 
+/** Immutably set or delete (when null) the PropertyOwnership record for tileIndex. */
 export function setOwnership(
   properties: Record<string, PropertyOwnership>,
   tileIndex: number,
@@ -77,6 +79,7 @@ export function hasMonopoly(
   return groupTiles.every((t) => getOwnership(state, t.index)?.ownerId === playerId);
 }
 
+/** Check whether any street tile in the specified ColorGroup is currently mortgaged. */
 export function groupHasAnyMortgaged(
   state: GameState,
   board: BoardConfig,
@@ -99,6 +102,7 @@ export function getPlayer(state: GameState, playerId: string): PlayerState | und
   return state.players.find((p) => p.id === playerId);
 }
 
+/** Return a new players array with playerId transformed by updater. */
 export function updatePlayer(
   players: readonly PlayerState[],
   playerId: string,
@@ -117,6 +121,7 @@ export function getPostActionPhase(state: GameState): 'PRE_ROLL' | 'POST_ROLL' {
   return 'POST_ROLL';
 }
 
+/** Return the current active PlayerState at activePlayerIndex, throwing if out of bounds. */
 export function getActivePlayer(state: GameState): PlayerState {
   const player = state.players[state.activePlayerIndex];
   if (!player) {
@@ -133,10 +138,12 @@ export function getActingPlayerId(state: GameState): string | undefined {
   return state.players[state.activePlayerIndex]?.id;
 }
 
+/** Return all players in state who are not bankrupt. */
 export function getNonBankruptPlayers(state: GameState): PlayerState[] {
   return state.players.filter((p) => !p.bankrupt);
 }
 
+/** Find the next player index after fromIndex whose player is not bankrupt. */
 export function findNextNonBankruptPlayerIndex(state: GameState, fromIndex: number): number {
   const count = state.players.length;
   for (let offset = 1; offset <= count; offset++) {
@@ -175,6 +182,7 @@ export function calculateNetWorth(state: GameState, playerId: string): number {
   return total;
 }
 
+/** Pick the non-bankrupt player with highest net worth (tie-breaking by cash, then turn order), or null if none. */
 export function determineNetWorthWinner(state: GameState): string | null {
   const candidates = state.players
     .map((p, index) => ({ player: p, index }))
@@ -193,6 +201,7 @@ export function determineNetWorthWinner(state: GameState): string | null {
   return candidates[0]!.player.id;
 }
 
+/** Emit MONOPOLY_COMPLETED events for any street groups in acquiredTileIndices newly completed by playerId. */
 export function getNewlyCompletedMonopolies(
   prevState: GameState,
   nextState: GameState,
@@ -235,6 +244,7 @@ function incrementRecord(
   };
 }
 
+/** Increment propertiesBoughtByPlayer counter in MatchStats for playerId. */
 export function recordPropertyBought(stats: MatchStats, playerId: string): MatchStats {
   return {
     ...stats,
@@ -242,6 +252,7 @@ export function recordPropertyBought(stats: MatchStats, playerId: string): Match
   };
 }
 
+/** Record rent collected, rent paid, and tile earnings in MatchStats. */
 export function recordRentPaid(
   stats: MatchStats,
   fromPlayerId: string,

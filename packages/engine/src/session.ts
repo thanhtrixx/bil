@@ -17,6 +17,7 @@ export class LocalGameSession implements GameTransport {
   private commandLog: GameCommand[] = [];
   private listeners = new Set<(state: GameState, events: DomainEvent[]) => void>();
 
+  /** Initialize a local session from an existing GameState or create a new match from GameSetupConfig. */
   constructor(configOrState: GameSetupConfig | GameState) {
     if ('version' in configOrState) {
       this.state = configOrState;
@@ -32,14 +33,17 @@ export class LocalGameSession implements GameTransport {
     return this.initialEvents;
   }
 
+  /** Return the current immutable GameState snapshot. */
   getState(): GameState {
     return this.state;
   }
 
+  /** Return the ordered list of accepted GameCommands dispatched since session creation or loadState. */
   getCommandLog(): readonly GameCommand[] {
     return this.commandLog;
   }
 
+  /** Validate and apply a GameCommand, appending to the command log and notifying subscribers on success. */
   dispatch(command: GameCommand): ApplyCommandResult {
     const res = applyCommand(this.state, command);
     if (!res.ok) return res;
@@ -51,6 +55,7 @@ export class LocalGameSession implements GameTransport {
     return res;
   }
 
+  /** Replace the current GameState, clear the command log, and notify subscribers. */
   loadState(nextState: GameState): void {
     this.state = nextState;
     this.commandLog = [];
@@ -59,6 +64,7 @@ export class LocalGameSession implements GameTransport {
     }
   }
 
+  /** Register a listener invoked after state changes and return an unsubscribe callback. */
   subscribe(listener: (state: GameState, events: DomainEvent[]) => void): () => void {
     this.listeners.add(listener);
     return () => {

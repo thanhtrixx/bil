@@ -1,5 +1,7 @@
+import { ONLINE_EMOTES } from '@bil/shared';
 import { z } from 'zod';
 import { GameCommandSchema } from './commands';
+import { DomainEventSchema } from './events';
 import {
   BotPersonalitySchema,
   type GameState,
@@ -16,16 +18,31 @@ export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const RoomCodeSchema = z.string().regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
 
 /** Zod schema validating supported quick-reaction emotes in online rooms. */
-export const OnlineEmoteIdSchema = z.enum([
-  'gg',
-  'luck',
-  'ouch',
-  'deal',
-  'hurry',
-  'clap',
-  'sweat',
-  'crown',
-]);
+export const OnlineEmoteIdSchema = z.enum(ONLINE_EMOTES);
+
+/** Zod schema validating POST /api/rooms request body. */
+export const CreateRoomBodySchema = z.object({
+  hostName: z.string().trim().min(1).max(24).optional(),
+  mapId: MapIdSchema.optional(),
+  houseRules: HouseRulesConfigSchema.partial().optional(),
+  turnTimerSeconds: z.number().int().min(15).max(120).optional(),
+  token: TokenKindSchema.optional(),
+  color: z.string().trim().min(1).max(32).optional(),
+});
+/** Validated options for creating a new online room. */
+export type CreateRoomBody = z.infer<typeof CreateRoomBodySchema>;
+
+/** Zod schema validating public room preview metadata returned by GET /api/rooms/:code. */
+export const RoomPreviewSchema = z.object({
+  roomCode: RoomCodeSchema,
+  status: z.enum(['lobby', 'playing', 'finished']),
+  mapId: MapIdSchema,
+  seatCount: z.number().int().min(0).max(6),
+  maxSeats: z.number().int().min(1).max(6),
+  playerNames: z.array(z.string()),
+});
+/** Public room preview returned by GET /api/rooms/:code. */
+export type RoomPreview = z.infer<typeof RoomPreviewSchema>;
 
 /** Zod schema validating a single player or bot seat inside an online room. */
 export const RoomSeatSchema = z.object({
@@ -121,7 +138,7 @@ export const ServerWsMessageSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('EVENTS_BROADCAST'),
-    events: z.array(z.unknown()),
+    events: z.array(DomainEventSchema),
     gameState: GameStateSchema,
     turnDeadlineMs: z.number().int().nullable(),
     timerExtendedThisTurn: z.boolean(),
