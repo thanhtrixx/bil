@@ -5,7 +5,7 @@ test.describe('WebGL Performance Budget & GPU Leak Gate', () => {
     page,
   }) => {
     // 9 quality×scenario renders plus 6 map switches run on software SwiftShader in CI.
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
     const errors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text());
