@@ -14,6 +14,11 @@
       "enabled": true
     }
   },
+  "vars": {
+    "APP_ENV": "production",
+    "APP_VERSION": "0.1.0",
+    "COMMIT_SHA": "local"
+  },
   "durable_objects": {
     "bindings": [
       {
@@ -27,5 +32,34 @@
       "tag": "v1",
       "new_sqlite_classes": ["GameRoomDO"]
     }
-  ]
+  ],
+  "env": {
+    "staging": {
+      "name": "bil-multiplayer-staging",
+      "assets": {
+        "directory": "../web/dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"]
+      },
+      "observability": {
+        "enabled": true,
+        "traces": {
+          "enabled": true
+        }
+      },
+      "vars": {
+        "APP_ENV": "staging",
+        "APP_VERSION": "0.1.0",
+        "COMMIT_SHA": "local"
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "GAME_ROOM",
+            "class_name": "GameRoomDO"
+          }
+        ]
+      }
+    }
+  }
 }

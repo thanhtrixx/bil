@@ -80,3 +80,7 @@ Follow [docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL.md) (project ID `bil`) for all
   - **NEVER** read, `cat`, `grep`, `source`, print, or upload `.env` or secret files. Use `.env.example` for documented variable names only.
   - **NEVER** push directly to `main`, force-push `main`, or pass `--no-verify`.
   - **NEVER** deploy to production automatically after a PR merge; wait for explicit Human deploy instruction and run only from clean `main` synced with `origin/main` and green CI (using Human's `wrangler login` session stored outside the repo).
+- **Local Manual Deploy Scripts**:
+  - `pnpm run deploy:staging`: build and deploy `env.staging` (`bil-multiplayer-staging`) with optional `--url` smoke checks.
+  - `pnpm run deploy:prod`: enforce clean `main` + `origin/main` sync + green GitHub CI, upload a tagged Worker version, deploy top-level production (`--env=`), and smoke-check `/api/health` (commit SHA), `POST /api/rooms`, and `/`.
+  - `pnpm run rollback:prod`: run `wrangler rollback --env=` (Worker code only; keep `GameRoomDO` schema changes backwards-compatible).
