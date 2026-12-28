@@ -241,16 +241,21 @@ function isRejectionOnCooldown(
   return state.turnNumber < record.cooldownUntilTurn;
 }
 
+interface CashOrSwapOfferInput {
+  state: GameState;
+  board: BoardConfig;
+  bot: PlayerState;
+  targetPlayer: PlayerState;
+  missingTile: StreetTileConfig;
+  targetValue: number;
+  rejections: number;
+  reserve: number;
+}
+
 function buildCashOrSwapOffer(
-  state: GameState,
-  board: BoardConfig,
-  bot: PlayerState,
-  targetPlayer: PlayerState,
-  missingTile: StreetTileConfig,
-  targetValue: number,
-  rejections: number,
-  reserve: number,
+  input: CashOrSwapOfferInput,
 ): { offerCash: number; offerTileIndices: number[] } | null {
+  const { state, board, bot, targetPlayer, missingTile, targetValue, rejections, reserve } = input;
   const swapTile =
     rejections >= 1
       ? findSwapTileForTarget(state, board, bot.id, targetPlayer.id, missingTile.group)
@@ -288,7 +293,7 @@ function getEscalatedBotOffer(
     : 0;
   const targetValue = Math.max(Math.ceil(missingTile.price * mult), minEscalated);
 
-  return buildCashOrSwapOffer(
+  return buildCashOrSwapOffer({
     state,
     board,
     bot,
@@ -297,7 +302,7 @@ function getEscalatedBotOffer(
     targetValue,
     rejections,
     reserve,
-  );
+  });
 }
 
 function findGroupMonopolyTrade(

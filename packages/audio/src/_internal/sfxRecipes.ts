@@ -29,203 +29,255 @@ export function mapEventToSfx(ev: DomainEvent): SoundEffectId | null {
   return STATIC_EVENT_SFX[ev.type] ?? null;
 }
 
+/** Options for scheduling a single procedural Web Audio oscillator tone. */
+export interface ToneOptions {
+  ctx: AudioContext;
+  freq: number;
+  duration: number;
+  type: OscillatorType;
+  gainLevel: number;
+  startTime: number;
+  endFreq?: number;
+  rawGain?: boolean;
+}
+
 /** Callback signature matching SoundEngine.tone for scheduling procedural Web Audio oscillators. */
-export type ToneFn = (
-  ctx: AudioContext,
+export type ToneFn = (opts: ToneOptions) => void;
+
+interface SequenceOptions {
+  ctx: AudioContext;
+  now: number;
+  tone: ToneFn;
+  freqs: readonly number[];
+  step: number;
+  duration: number;
+  type: OscillatorType;
+  gain: number;
+}
+
+type ToneSpec = readonly [
   freq: number,
   duration: number,
   type: OscillatorType,
   gainLevel: number,
-  startTime: number,
+  offset?: number,
   endFreq?: number,
-  rawGain?: boolean,
-) => void;
+];
 
-function playSequence(
-  ctx: AudioContext,
-  now: number,
-  tone: ToneFn,
-  freqs: readonly number[],
-  step: number,
-  duration: number,
-  type: OscillatorType,
-  gain: number,
-): void {
+function emitTones(ctx: AudioContext, now: number, tone: ToneFn, specs: readonly ToneSpec[]): void {
+  for (const [freq, duration, type, gainLevel, offset = 0, endFreq] of specs) {
+    tone({
+      ctx,
+      freq,
+      duration,
+      type,
+      gainLevel,
+      startTime: now + offset,
+      ...(endFreq !== undefined ? { endFreq } : {}),
+    });
+  }
+}
+
+function playSequence(opts: SequenceOptions): void {
+  const { ctx, now, tone, freqs, step, duration, type, gain } = opts;
   freqs.forEach((freq, idx) => {
-    tone(ctx, freq, duration, type, gain, now + idx * step);
+    tone({ ctx, freq, duration, type, gainLevel: gain, startTime: now + idx * step });
   });
 }
 
-function playCoreSfx(id: SoundEffectId, ctx: AudioContext, now: number, tone: ToneFn): boolean {
-  switch (id) {
-    case 'uiClick':
-      tone(ctx, 320, 0.032, 'triangle', 0.16, now, 190);
-      tone(ctx, 880, 0.018, 'sine', 0.1, now, 540);
-      return true;
-    case 'panelOpen':
-      tone(ctx, 210, 0.09, 'sine', 0.09, now, 340);
-      tone(ctx, 420, 0.11, 'triangle', 0.07, now + 0.02, 560);
-      return true;
-    case 'gavelTap':
-      tone(ctx, 260, 0.045, 'triangle', 0.24, now, 115);
-      tone(ctx, 165, 0.085, 'sine', 0.22, now + 0.004, 98);
-      tone(ctx, 920, 0.02, 'square', 0.05, now, 420);
-      return true;
-    case 'turnChime':
-      tone(ctx, 659.25, 0.18, 'sine', 0.16, now);
-      tone(ctx, 1318.51, 0.08, 'triangle', 0.05, now);
-      tone(ctx, 880, 0.26, 'sine', 0.18, now + 0.11);
-      tone(ctx, 1760, 0.11, 'triangle', 0.05, now + 0.11);
-      return true;
-    case 'saveClick':
-      tone(ctx, 480, 0.045, 'sine', 0.14, now);
-      tone(ctx, 720, 0.065, 'sine', 0.16, now + 0.045);
-      return true;
-    case 'buzzer':
-      tone(ctx, 520, 0.09, 'sawtooth', 0.15, now, 480);
-      tone(ctx, 780, 0.09, 'square', 0.09, now);
-      tone(ctx, 660, 0.14, 'sawtooth', 0.17, now + 0.105, 620);
-      tone(ctx, 990, 0.14, 'square', 0.1, now + 0.105);
-      return true;
-    case 'countdownTick':
-      tone(ctx, 1120, 0.035, 'square', 0.12, now, 880);
-      tone(ctx, 1680, 0.02, 'sine', 0.08, now);
-      return true;
-    case 'roundStart':
-      tone(ctx, 392.0, 0.16, 'sine', 0.18, now);
-      tone(ctx, 783.99, 0.08, 'triangle', 0.06, now);
-      tone(ctx, 523.25, 0.28, 'sine', 0.22, now + 0.12);
-      tone(ctx, 1046.5, 0.14, 'triangle', 0.07, now + 0.12);
-      return true;
-    default:
-      return false;
-  }
-}
+const STATIC_SFX_RECIPES: Partial<Record<SoundEffectId, readonly ToneSpec[]>> = {
+  uiClick: [
+    [320, 0.032, 'triangle', 0.16, 0, 190],
+    [880, 0.018, 'sine', 0.1, 0, 540],
+  ],
+  panelOpen: [
+    [210, 0.09, 'sine', 0.09, 0, 340],
+    [420, 0.11, 'triangle', 0.07, 0.02, 560],
+  ],
+  gavelTap: [
+    [260, 0.045, 'triangle', 0.24, 0, 115],
+    [165, 0.085, 'sine', 0.22, 0.004, 98],
+    [920, 0.02, 'square', 0.05, 0, 420],
+  ],
+  turnChime: [
+    [659.25, 0.18, 'sine', 0.16],
+    [1318.51, 0.08, 'triangle', 0.05],
+    [880, 0.26, 'sine', 0.18, 0.11],
+    [1760, 0.11, 'triangle', 0.05, 0.11],
+  ],
+  saveClick: [
+    [480, 0.045, 'sine', 0.14],
+    [720, 0.065, 'sine', 0.16, 0.045],
+  ],
+  buzzer: [
+    [520, 0.09, 'sawtooth', 0.15, 0, 480],
+    [780, 0.09, 'square', 0.09],
+    [660, 0.14, 'sawtooth', 0.17, 0.105, 620],
+    [990, 0.14, 'square', 0.1, 0.105],
+  ],
+  countdownTick: [
+    [1120, 0.035, 'square', 0.12, 0, 880],
+    [1680, 0.02, 'sine', 0.08],
+  ],
+  roundStart: [
+    [392.0, 0.16, 'sine', 0.18],
+    [783.99, 0.08, 'triangle', 0.06],
+    [523.25, 0.28, 'sine', 0.22, 0.12],
+    [1046.5, 0.14, 'triangle', 0.07, 0.12],
+  ],
+  doublesChime: [
+    [880, 0.12, 'sine', 0.2],
+    [1318.51, 0.14, 'triangle', 0.16, 0.03],
+    [1108.73, 0.16, 'sine', 0.22, 0.11],
+    [1661.22, 0.22, 'triangle', 0.18, 0.14],
+  ],
+  tokenHop: [[420, 0.06, 'sine', 0.14, 0, 620]],
+  cardFlip: [[720, 0.05, 'sine', 0.14, 0, 980]],
+  cardDeal: [
+    [560, 0.045, 'triangle', 0.14, 0, 1180],
+    [1450, 0.022, 'sine', 0.08, 0.018, 860],
+  ],
+  chipClink: [
+    [1980, 0.055, 'sine', 0.16, 0, 1620],
+    [3120, 0.032, 'triangle', 0.09, 0.004, 2480],
+  ],
+  piecePlace: [
+    [290, 0.05, 'triangle', 0.24, 0, 128],
+    [145, 0.075, 'sine', 0.2, 0.003, 84],
+    [760, 0.018, 'square', 0.045, 0, 360],
+  ],
+  buyProperty: [
+    [523.25, 0.09, 'triangle', 0.25],
+    [659.25, 0.12, 'triangle', 0.25, 0.07],
+    [783.99, 0.18, 'triangle', 0.25, 0.14],
+  ],
+  cashGain: [
+    [880, 0.08, 'sine', 0.2],
+    [1174.66, 0.14, 'sine', 0.2, 0.06],
+  ],
+  cashLoss: [[330, 0.1, 'sawtooth', 0.12, 0, 220]],
+  buildHouse: [
+    [300, 0.06, 'square', 0.12],
+    [450, 0.09, 'triangle', 0.2, 0.06],
+  ],
+  auctionBid: [[600, 0.07, 'triangle', 0.18]],
+  auctionWin: [
+    [587.33, 0.1, 'triangle', 0.22],
+    [880, 0.2, 'triangle', 0.24, 0.09],
+  ],
+  jailClang: [
+    [160, 0.22, 'sawtooth', 0.18, 0, 110],
+    [115, 0.25, 'square', 0.12, 0.08],
+  ],
+  jailRelease: [
+    [293.66, 0.06, 'triangle', 0.16],
+    [392.0, 0.1, 'triangle', 0.2, 0.06],
+    [587.33, 0.2, 'sine', 0.22, 0.13],
+  ],
+  bankrupt: [
+    [260, 0.16, 'sawtooth', 0.18, 0, 180],
+    [165, 0.3, 'sawtooth', 0.18, 0.16, 95],
+  ],
+};
 
-function playTabletopSfx(id: SoundEffectId, ctx: AudioContext, now: number, tone: ToneFn): boolean {
+function playDynamicSfx(id: SoundEffectId, ctx: AudioContext, now: number, tone: ToneFn): void {
   switch (id) {
     case 'diceRoll':
       for (let i = 0; i < 4; i++) {
-        tone(ctx, 220 + i * 55, 0.045, 'triangle', 0.18, now + i * 0.055);
+        tone({
+          ctx,
+          freq: 220 + i * 55,
+          duration: 0.045,
+          type: 'triangle',
+          gainLevel: 0.18,
+          startTime: now + i * 0.055,
+        });
       }
-      return true;
-    case 'doublesChime':
-      tone(ctx, 880, 0.12, 'sine', 0.2, now);
-      tone(ctx, 1318.51, 0.14, 'triangle', 0.16, now + 0.03);
-      tone(ctx, 1108.73, 0.16, 'sine', 0.22, now + 0.11);
-      tone(ctx, 1661.22, 0.22, 'triangle', 0.18, now + 0.14);
-      return true;
-    case 'tokenHop':
-      tone(ctx, 420, 0.06, 'sine', 0.14, now, 620);
-      return true;
-    case 'cardFlip':
-      tone(ctx, 720, 0.05, 'sine', 0.14, now, 980);
-      return true;
-    case 'cardDeal':
-      tone(ctx, 560, 0.045, 'triangle', 0.14, now, 1180);
-      tone(ctx, 1450, 0.022, 'sine', 0.08, now + 0.018, 860);
-      return true;
+      break;
     case 'cardShuffle':
       for (let i = 0; i < 5; i++) {
-        tone(ctx, 640 + i * 95, 0.028, 'triangle', 0.11, now + i * 0.032, 980 + i * 70);
+        tone({
+          ctx,
+          freq: 640 + i * 95,
+          duration: 0.028,
+          type: 'triangle',
+          gainLevel: 0.11,
+          startTime: now + i * 0.032,
+          endFreq: 980 + i * 70,
+        });
       }
-      return true;
-    case 'chipClink':
-      tone(ctx, 1980, 0.055, 'sine', 0.16, now, 1620);
-      tone(ctx, 3120, 0.032, 'triangle', 0.09, now + 0.004, 2480);
-      return true;
-    case 'piecePlace':
-      tone(ctx, 290, 0.05, 'triangle', 0.24, now, 128);
-      tone(ctx, 145, 0.075, 'sine', 0.2, now + 0.003, 84);
-      tone(ctx, 760, 0.018, 'square', 0.045, now, 360);
-      return true;
-    default:
-      return false;
-  }
-}
-
-function playMonopolySfx(id: SoundEffectId, ctx: AudioContext, now: number, tone: ToneFn): void {
-  switch (id) {
-    case 'buyProperty':
-      tone(ctx, 523.25, 0.09, 'triangle', 0.25, now);
-      tone(ctx, 659.25, 0.12, 'triangle', 0.25, now + 0.07);
-      tone(ctx, 783.99, 0.18, 'triangle', 0.25, now + 0.14);
-      break;
-    case 'cashGain':
-      tone(ctx, 880, 0.08, 'sine', 0.2, now);
-      tone(ctx, 1174.66, 0.14, 'sine', 0.2, now + 0.06);
-      break;
-    case 'cashLoss':
-      tone(ctx, 330, 0.1, 'sawtooth', 0.12, now, 220);
       break;
     case 'coinArc':
-      playSequence(ctx, now, tone, [783.99, 987.77, 1174.66, 1567.98], 0.042, 0.08, 'sine', 0.16);
-      break;
-    case 'buildHouse':
-      tone(ctx, 300, 0.06, 'square', 0.12, now);
-      tone(ctx, 450, 0.09, 'triangle', 0.2, now + 0.06);
-      break;
-    case 'hotelUpgrade':
-      tone(ctx, 196.0, 0.08, 'square', 0.14, now);
-      playSequence(
-        ctx,
-        now + 0.05,
-        tone,
-        [392.0, 523.25, 659.25, 783.99, 1046.5],
-        0.055,
-        0.14,
-        'triangle',
-        0.2,
-      );
-      break;
-    case 'auctionBid':
-      tone(ctx, 600, 0.07, 'triangle', 0.18, now);
-      break;
-    case 'auctionWin':
-      tone(ctx, 587.33, 0.1, 'triangle', 0.22, now);
-      tone(ctx, 880, 0.2, 'triangle', 0.24, now + 0.09);
-      break;
-    case 'jailClang':
-      tone(ctx, 160, 0.22, 'sawtooth', 0.18, now, 110);
-      tone(ctx, 115, 0.25, 'square', 0.12, now + 0.08);
-      break;
-    case 'jailRelease':
-      tone(ctx, 293.66, 0.06, 'triangle', 0.16, now);
-      tone(ctx, 392.0, 0.1, 'triangle', 0.2, now + 0.06);
-      tone(ctx, 587.33, 0.2, 'sine', 0.22, now + 0.13);
-      break;
-    case 'monopolyFanfare':
-      playSequence(ctx, now, tone, [523.25, 659.25, 783.99, 1046.5], 0.08, 0.22, 'triangle', 0.22);
-      playSequence(
-        ctx,
-        now + 0.02,
-        tone,
-        [784.875, 988.875, 1175.985, 1569.75],
-        0.08,
-        0.18,
-        'sine',
-        0.12,
-      );
-      break;
-    case 'freeParkingJackpot':
-      playSequence(
+      playSequence({
         ctx,
         now,
         tone,
-        [523.25, 587.33, 659.25, 783.99, 1046.5, 1318.51],
-        0.048,
-        0.12,
-        'sine',
-        0.18,
-      );
-      tone(ctx, 1567.98, 0.28, 'triangle', 0.22, now + 0.3);
+        freqs: [783.99, 987.77, 1174.66, 1567.98],
+        step: 0.042,
+        duration: 0.08,
+        type: 'sine',
+        gain: 0.16,
+      });
       break;
-    case 'bankrupt':
-      tone(ctx, 260, 0.16, 'sawtooth', 0.18, now, 180);
-      tone(ctx, 165, 0.3, 'sawtooth', 0.18, now + 0.16, 95);
+    case 'hotelUpgrade':
+      emitTones(ctx, now, tone, [[196.0, 0.08, 'square', 0.14]]);
+      playSequence({
+        ctx,
+        now: now + 0.05,
+        tone,
+        freqs: [392.0, 523.25, 659.25, 783.99, 1046.5],
+        step: 0.055,
+        duration: 0.14,
+        type: 'triangle',
+        gain: 0.2,
+      });
+      break;
+    case 'monopolyFanfare':
+      playSequence({
+        ctx,
+        now,
+        tone,
+        freqs: [523.25, 659.25, 783.99, 1046.5],
+        step: 0.08,
+        duration: 0.22,
+        type: 'triangle',
+        gain: 0.22,
+      });
+      playSequence({
+        ctx,
+        now: now + 0.02,
+        tone,
+        freqs: [784.875, 988.875, 1175.985, 1569.75],
+        step: 0.08,
+        duration: 0.18,
+        type: 'sine',
+        gain: 0.12,
+      });
+      break;
+    case 'freeParkingJackpot':
+      playSequence({
+        ctx,
+        now,
+        tone,
+        freqs: [523.25, 587.33, 659.25, 783.99, 1046.5, 1318.51],
+        step: 0.048,
+        duration: 0.12,
+        type: 'sine',
+        gain: 0.18,
+      });
+      emitTones(ctx, now, tone, [[1567.98, 0.28, 'triangle', 0.22, 0.3]]);
       break;
     case 'victory':
-      playSequence(ctx, now, tone, [523.25, 659.25, 783.99, 1046.5], 0.11, 0.22, 'triangle', 0.25);
+      playSequence({
+        ctx,
+        now,
+        tone,
+        freqs: [523.25, 659.25, 783.99, 1046.5],
+        step: 0.11,
+        duration: 0.22,
+        type: 'triangle',
+        gain: 0.25,
+      });
       break;
   }
 }
@@ -237,7 +289,10 @@ export function playSfxRecipe(
   now: number,
   tone: ToneFn,
 ): void {
-  if (playCoreSfx(id, ctx, now, tone)) return;
-  if (playTabletopSfx(id, ctx, now, tone)) return;
-  playMonopolySfx(id, ctx, now, tone);
+  const specs = STATIC_SFX_RECIPES[id];
+  if (specs) {
+    emitTones(ctx, now, tone, specs);
+    return;
+  }
+  playDynamicSfx(id, ctx, now, tone);
 }

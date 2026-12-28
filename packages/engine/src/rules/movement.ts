@@ -91,17 +91,20 @@ function chargeOrCreateDebt(
   };
 }
 
-function completePlayerMove(
-  state: GameState,
-  board: BoardConfig,
-  playerId: string,
-  from: number,
-  to: number,
-  steps: number,
-  passedGo: boolean,
-  reason: 'roll' | 'card',
-  diceTotal: number,
-): MovementOutcome {
+interface CompleteMoveOptions {
+  state: GameState;
+  board: BoardConfig;
+  playerId: string;
+  from: number;
+  to: number;
+  steps: number;
+  passedGo: boolean;
+  reason: 'roll' | 'card';
+  diceTotal: number;
+}
+
+function completePlayerMove(opts: CompleteMoveOptions): MovementOutcome {
+  const { state, board, playerId, from, to, steps, passedGo, reason, diceTotal } = opts;
   const goAmount =
     passedGo && to === 0 && state.houseRules.doubleGoOnExactLand
       ? board.goSalary * 2
@@ -141,17 +144,17 @@ export function movePlayerToTile(
   const rawSteps = (targetTile - from + 40) % 40;
   const passedGo = collectGo && targetTile !== from && targetTile < from;
   const steps = rawSteps === 0 && passedGo ? 40 : rawSteps;
-  return completePlayerMove(
+  return completePlayerMove({
     state,
     board,
     playerId,
     from,
-    targetTile,
+    to: targetTile,
     steps,
     passedGo,
     reason,
     diceTotal,
-  );
+  });
 }
 
 /** Move player by a signed step delta, awarding GO salary when wrapping forward, and resolve landing. */
@@ -167,17 +170,17 @@ export function movePlayerBySteps(
   const raw = from + delta;
   const to = ((raw % 40) + 40) % 40;
   const passedGo = delta > 0 && raw >= 40;
-  return completePlayerMove(
+  return completePlayerMove({
     state,
     board,
     playerId,
     from,
     to,
-    Math.abs(delta),
+    steps: Math.abs(delta),
     passedGo,
     reason,
     diceTotal,
-  );
+  });
 }
 
 const cardMovementOps: CardMovementOps = {

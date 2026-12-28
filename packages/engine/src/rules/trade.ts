@@ -1,21 +1,27 @@
 import type { GameCommand } from '../commands';
 import type { DomainEvent } from '../events';
-import type {
-  BoardConfig,
-  ColorGroup,
-  GameState,
-  TradeOffer,
-  TradeRejectionRecord,
-  TradeRejectReason,
-} from '../types';
+import type { BoardConfig, ColorGroup, GameState, TradeOffer, TradeRejectReason } from '../types';
+import {
+  appendBlockedTiles,
+  applyMuteProposer,
+  getCompletedGroups,
+  getFairnessTileValue,
+  hasTradeValue,
+  isValidDebtRescueSale,
+  recordTileRejections,
+  requirePendingTradeFor,
+  resolveRejectReason,
+  type TradeActionResult,
+  type TradeValidationResult,
+  toggleTileBlocked,
+  validateTradeParticipantsAndResources,
+  validateTradeTiles,
+} from './_internal/tradeHelpers';
 import {
   clearBlockedTilesForIndices,
   getNewlyCompletedMonopolies,
   getOwnership,
   getPlayer,
-  getTile,
-  groupHasAnyHouses,
-  isBuyableTile,
   setOwnership,
   updatePlayer,
 } from './helpers';
@@ -27,27 +33,6 @@ export interface TradeFairnessEvaluation {
   delta: number; // offerValue - requestValue
   proposerCompletesMonopolies: ColorGroup[];
   recipientCompletesMonopolies: ColorGroup[];
-}
-
-function getFairnessTileValue(state: GameState, board: BoardConfig, tileIndex: number): number {
-  const tile = getTile(board, tileIndex);
-  if (!isBuyableTile(tile)) return 0;
-  return getOwnership(state, tileIndex)?.mortgaged ? Math.floor(tile.price * 0.55) : tile.price;
-}
-
-function getCompletedGroups(
-  prevState: GameState,
-  nextState: GameState,
-  board: BoardConfig,
-  playerId: string,
-  acquiredTileIndices: readonly number[],
-): ColorGroup[] {
-  return getNewlyCompletedMonopolies(prevState, nextState, board, playerId, acquiredTileIndices)
-    .filter(
-      (e): e is Extract<DomainEvent, { type: 'MONOPOLY_COMPLETED' }> =>
-        e.type === 'MONOPOLY_COMPLETED',
-    )
-    .map((e) => e.group);
 }
 
 /**
@@ -110,68 +95,6 @@ export function evaluateTradeFairness(
       offer.offerTileIndices,
     ),
   };
-}
-
-type TradeValidationResult = { ok: true } | { ok: false; error: string };
-
-function validateTradeTiles(
-  state: GameState,
-  board: BoardConfig,
-  tileIndices: readonly number[],
-  expectedOwnerId: string,
-  roleLabel: 'Proposer' | 'Recipient',
-): TradeValidationResult {
-  for (const tileIdx of tileIndices) {
-    const own = getOwnership(state, tileIdx);
-    if (!own || own.ownerId !== expectedOwnerId) {
-      return { ok: false, error: `${roleLabel} does not own tile ${tileIdx}` };
-    }
-    const tile = getTile(board, tileIdx);
-    if (tile.kind === 'street' && groupHasAnyHouses(state, board, tile.group)) {
-      return { ok: false, error: 'Cannot trade property in a group with houses' };
-    }
-  }
-  return { ok: true };
-}
-
-function validateTradeParticipantsAndResources(
-  state: GameState,
-  offer: TradeOffer,
-): TradeValidationResult {
-  const from = getPlayer(state, offer.fromPlayerId);
-  const to = getPlayer(state, offer.toPlayerId);
-  if (!from || !to || from.bankrupt || to.bankrupt) {
-    return { ok: false, error: 'Invalid trade participants' };
-  }
-  if (offer.offerCash > from.cash || offer.requestCash > to.cash) {
-    return { ok: false, error: 'Insufficient cash for trade' };
-  }
-  if (offer.offerJailCards > from.jailFreeCards || offer.requestJailCards > to.jailFreeCards) {
-    return { ok: false, error: 'Insufficient jail cards for trade' };
-  }
-  return { ok: true };
-}
-
-function hasTradeValue(offer: TradeOffer): boolean {
-  return (
-    offer.offerCash > 0 ||
-    offer.requestCash > 0 ||
-    offer.offerTileIndices.length > 0 ||
-    offer.requestTileIndices.length > 0 ||
-    offer.offerJailCards > 0 ||
-    offer.requestJailCards > 0
-  );
-}
-
-function isValidDebtRescueSale(state: GameState, offer: TradeOffer): boolean {
-  if (state.phase !== 'DEBT_RESOLUTION' || !state.pendingDebt) return false;
-  return (
-    state.pendingDebt.debtorId === offer.fromPlayerId &&
-    offer.offerCash === 0 &&
-    offer.requestCash > 0 &&
-    offer.offerTileIndices.length > 0 &&
-    offer.requestTileIndices.length === 0
-  );
 }
 
 /** Validate that both sides of a TradeOffer own the offered assets, have sufficient cash, and no houses block street trades. */
@@ -245,26 +168,6 @@ export function applyProposeTrade(
       { type: 'TRADE_PROPOSED', fromPlayerId: offer.fromPlayerId, toPlayerId: offer.toPlayerId },
     ],
   };
-}
-
-type TradeActionResult =
-  { ok: true; state: GameState; events: DomainEvent[] } | { ok: false; error: string };
-
-function requirePendingTradeFor(
-  state: GameState,
-  playerId: string,
-  role: 'recipient' | 'proposer',
-): { ok: true; trade: TradeOffer } | { ok: false; error: string } {
-  const trade = state.pendingTrade;
-  if (!trade) return { ok: false, error: 'No pending trade' };
-  const expectedId = role === 'recipient' ? trade.toPlayerId : trade.fromPlayerId;
-  if (expectedId !== playerId) {
-    return {
-      ok: false,
-      error: role === 'recipient' ? 'Not trade recipient' : 'Not trade proposer',
-    };
-  }
-  return { ok: true, trade };
 }
 
 /** Execute the pending TradeOffer for the recipient, transferring assets and checking new monopolies. */
@@ -352,66 +255,6 @@ export interface RejectTradeOptions {
   muteProposerTurns?: number | 'match';
 }
 
-function getCooldownTurns(rejections: number): number {
-  if (rejections <= 1) return 4;
-  if (rejections === 2) return 8;
-  return 999999;
-}
-
-function recordTileRejections(
-  history: Record<string, TradeRejectionRecord> | undefined,
-  trade: TradeOffer,
-  turnNumber: number,
-  offerValue: number,
-): Record<string, TradeRejectionRecord> | undefined {
-  if (trade.requestTileIndices.length === 0) return history;
-  const next: Record<string, TradeRejectionRecord> = { ...history };
-  for (const tileIdx of trade.requestTileIndices) {
-    const key = `${trade.fromPlayerId}->${trade.toPlayerId}:${tileIdx}`;
-    const prev = next[key];
-    const rejections = (prev?.rejections ?? 0) + 1;
-    next[key] = {
-      rejections,
-      lastTurn: turnNumber,
-      lastOfferValue: Math.max(prev?.lastOfferValue ?? 0, offerValue),
-      cooldownUntilTurn: turnNumber + getCooldownTurns(rejections),
-    };
-  }
-  return next;
-}
-
-function appendBlockedTiles(
-  blocked: Record<string, number[]> | undefined,
-  playerId: string,
-  tileIndices: readonly number[],
-): Record<string, number[]> | undefined {
-  if (tileIndices.length === 0) return blocked;
-  const existing = blocked?.[playerId] ?? [];
-  const merged = Array.from(new Set([...existing, ...tileIndices]));
-  return { ...blocked, [playerId]: merged };
-}
-
-function applyMuteProposer(
-  muted: Record<string, Record<string, number>> | undefined,
-  playerId: string,
-  proposerId: string,
-  untilTurn: number | null,
-): Record<string, Record<string, number>> | undefined {
-  const playerMap = { ...muted?.[playerId] };
-  if (untilTurn === null) {
-    delete playerMap[proposerId];
-  } else {
-    playerMap[proposerId] = untilTurn;
-  }
-  return { ...muted, [playerId]: playerMap };
-}
-
-function resolveRejectReason(opts: RejectTradeOptions): TradeRejectReason {
-  if (opts.lockRequestedTiles) return 'not_for_sale';
-  if (opts.muteProposerTurns) return 'muted_proposer';
-  return opts.reason ?? 'manual';
-}
-
 /** Decline the pending TradeOffer as recipient, recording cooldown backoff and optional tile locks or proposer mutes. */
 export function applyRejectTrade(
   state: GameState,
@@ -444,7 +287,7 @@ export function applyRejectTrade(
       ? applyMuteProposer(state.mutedTradeProposers, playerId, trade.fromPlayerId, muteUntil)
       : state.mutedTradeProposers;
 
-  const reason = resolveRejectReason(opts);
+  const reason = resolveRejectReason(opts.reason, opts.lockRequestedTiles, opts.muteProposerTurns);
 
   return {
     ok: true,
@@ -465,18 +308,6 @@ export function applyRejectTrade(
       },
     ],
   };
-}
-
-function toggleTileBlocked(
-  blocked: Record<string, number[]> | undefined,
-  playerId: string,
-  tileIndex: number,
-): Record<string, number[]> | undefined {
-  const current = blocked?.[playerId] ?? [];
-  const nextList = current.includes(tileIndex)
-    ? current.filter((x) => x !== tileIndex)
-    : [...current, tileIndex];
-  return { ...blocked, [playerId]: nextList };
 }
 
 /** Toggle not-for-sale tile locks, proposer mutes, or bot trade auto-decline preferences for a player. */

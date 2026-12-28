@@ -1,6 +1,6 @@
 import type { DomainEvent } from '@bil/engine';
 import { type AudioSettings, clamp } from '@bil/shared';
-import { mapEventToSfx, playSfxRecipe } from './_internal/sfxRecipes';
+import { mapEventToSfx, playSfxRecipe, type ToneOptions } from './_internal/sfxRecipes';
 
 export type { AudioSettings };
 
@@ -182,12 +182,36 @@ class SoundEngine {
     const vol = this.settings.bgmVolume;
 
     // Warm marimba / electric-piano fundamental + soft upper harmonic
-    this.tone(ctx, freq, 0.52, 'sine', 0.14 * vol, now, undefined, true);
-    this.tone(ctx, freq * 2, 0.18, 'triangle', 0.03 * vol, now, undefined, true);
+    this.tone({
+      ctx,
+      freq,
+      duration: 0.52,
+      type: 'sine',
+      gainLevel: 0.14 * vol,
+      startTime: now,
+      rawGain: true,
+    });
+    this.tone({
+      ctx,
+      freq: freq * 2,
+      duration: 0.18,
+      type: 'triangle',
+      gainLevel: 0.03 * vol,
+      startTime: now,
+      rawGain: true,
+    });
 
     // Subtle warm bass root on downbeat of each chord
     if (noteIdx === 0)
-      this.tone(ctx, rootFreq * 0.5, 0.9, 'sine', 0.09 * vol, now, undefined, true);
+      this.tone({
+        ctx,
+        freq: rootFreq * 0.5,
+        duration: 0.9,
+        type: 'sine',
+        gainLevel: 0.09 * vol,
+        startTime: now,
+        rawGain: true,
+      });
     this.bgmStep = (this.bgmStep + 1) % (BGM_CHORDS.length * 5);
   }
 
@@ -197,7 +221,7 @@ class SoundEngine {
     if (this.settings.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    playSfxRecipe(id, ctx, ctx.currentTime, (...args) => this.tone(...args));
+    playSfxRecipe(id, ctx, ctx.currentTime, (opts) => this.tone(opts));
   }
 
   playForEvents(events: readonly DomainEvent[]): void {
@@ -207,16 +231,8 @@ class SoundEngine {
     }
   }
 
-  private tone(
-    ctx: AudioContext,
-    freq: number,
-    duration: number,
-    type: OscillatorType,
-    gainLevel: number,
-    startTime: number,
-    endFreq?: number,
-    rawGain = false,
-  ): void {
+  private tone(opts: ToneOptions): void {
+    const { ctx, freq, duration, type, gainLevel, startTime, endFreq, rawGain = false } = opts;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
