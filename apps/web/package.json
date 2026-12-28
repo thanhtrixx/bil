@@ -22,8 +22,8 @@
     "@bil/scene-3d": "workspace:*",
     "@bil/shared": "workspace:*",
     "@bil/ui": "workspace:*",
-    "@fontsource/baloo-2": "^5.3.1",
-    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@fontsource/baloo-2": "^6.0.0",
+    "@fontsource/be-vietnam-pro": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.1"
