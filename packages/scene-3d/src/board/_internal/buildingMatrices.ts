@@ -64,18 +64,22 @@ function writeOwnerMarker(
   return ownerIdx + 1;
 }
 
-function writeStructurePart(
-  bodyMesh: THREE.InstancedMesh | null,
-  winMesh: THREE.InstancedMesh | null,
-  roofMesh: THREE.InstancedMesh | null,
-  idx: number,
-  pos: [number, number, number],
-  rotationY: number,
-  bodyOffsetY: number,
-  roofOffsetY: number,
-  pop: PopScale,
-  dummy: THREE.Object3D,
-): void {
+interface StructurePartWriteOptions {
+  bodyMesh: THREE.InstancedMesh | null;
+  winMesh: THREE.InstancedMesh | null;
+  roofMesh: THREE.InstancedMesh | null;
+  idx: number;
+  pos: [number, number, number];
+  rotationY: number;
+  bodyOffsetY: number;
+  roofOffsetY: number;
+  pop: PopScale;
+  dummy: THREE.Object3D;
+}
+
+function writeStructurePart(options: StructurePartWriteOptions): void {
+  const { bodyMesh, winMesh, roofMesh, idx, pos, rotationY, bodyOffsetY, roofOffsetY, pop, dummy } =
+    options;
   dummy.position.set(pos[0], pos[1] + bodyOffsetY * pop.scaleY, pos[2]);
   dummy.rotation.set(0, rotationY, 0);
   dummy.scale.set(pop.scaleXZ, pop.scaleY, pop.scaleXZ);
@@ -106,36 +110,36 @@ function writePropertyBuildings(
 
   if (b.isHotel) {
     if (counters.hotelIdx >= MAX_HOTELS || !b.positions[0]) return;
-    writeStructurePart(
-      refs.hotelBody,
-      refs.hotelWin,
-      refs.hotelRoof,
-      counters.hotelIdx,
-      b.positions[0],
-      b.rotationY,
-      0.14,
-      0.34,
+    writeStructurePart({
+      bodyMesh: refs.hotelBody,
+      winMesh: refs.hotelWin,
+      roofMesh: refs.hotelRoof,
+      idx: counters.hotelIdx,
+      pos: b.positions[0],
+      rotationY: b.rotationY,
+      bodyOffsetY: 0.14,
+      roofOffsetY: 0.34,
       pop,
       dummy,
-    );
+    });
     counters.hotelIdx++;
     return;
   }
 
   for (const pos of b.positions) {
     if (counters.houseIdx >= MAX_HOUSES) break;
-    writeStructurePart(
-      refs.houseBody,
-      refs.houseWin,
-      refs.houseRoof,
-      counters.houseIdx,
+    writeStructurePart({
+      bodyMesh: refs.houseBody,
+      winMesh: refs.houseWin,
+      roofMesh: refs.houseRoof,
+      idx: counters.houseIdx,
       pos,
-      b.rotationY,
-      0.07,
-      0.19,
+      rotationY: b.rotationY,
+      bodyOffsetY: 0.07,
+      roofOffsetY: 0.19,
       pop,
       dummy,
-    );
+    });
     counters.houseIdx++;
   }
 }

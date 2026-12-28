@@ -3,42 +3,38 @@ import { useFrame } from '@react-three/fiber';
 import { type MutableRefObject, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import {
-  computeLoToHeroBallPose,
   computeLoToInnerBallPose,
-  computeLoToRailSlotPosition,
   getLoToBallPalette,
   LO_TO_DRUM_LENGTH,
   LO_TO_DRUM_RADIUS,
   LO_TO_INNER_BALL_RADIUS,
 } from '../loToMotion';
-import { createLoToBallTexture, type LoToBallTextureBundle } from '../loToTextures';
-import type { TabletopBurstRingSpec, TabletopConfettiSpec } from '../TabletopVfx';
 import { writePoseInstanceMatrix } from '../tabletopInstanceUtils';
+import {
+  HeroRevealBall,
+  LO_TO_HERO_REST_POS,
+  LO_TO_HERO_REVEAL_SEC,
+  type LoToAnimState,
+  RecentBallRail,
+} from './LoToBallParts';
 
+export {
+  HeroRevealBall,
+  LO_TO_HERO_REST_POS,
+  LO_TO_HERO_REVEAL_SEC,
+  type LoToAnimState,
+  RecentBallRail,
+};
+
+/** World position of the Lô Tô brass drum assembly center. */
 export const LO_TO_DRUM_POS: readonly [number, number, number] = [-1.15, 1.38, -0.45];
-export const LO_TO_CHUTE_ORIGIN: readonly [number, number, number] = [-0.25, 0.92, -0.15];
-export const LO_TO_HERO_REST_POS: readonly [number, number, number] = [1.45, 0.96, -0.2];
+/** Spin animation duration in seconds when drawing a Lô Tô ball. */
 export const LO_TO_SPIN_DURATION_SEC = 1.05;
-export const LO_TO_HERO_REVEAL_SEC = 0.65;
 
 const CAGE_BAR_COUNT = 16;
 const MAX_INNER_BALLS = 36;
-const MAX_RAIL_BALLS = 8;
-const RAIL_BALL_RADIUS = 0.24;
-const HERO_BALL_RADIUS = 0.56;
 
-export interface LoToAnimState {
-  drumBaseAngle: number;
-  drumAngle: number;
-  spinAge: number;
-  spinning: boolean;
-  heroAge: number;
-  heroRevealing: boolean;
-  idleTime: number;
-  burstRings: TabletopBurstRingSpec[];
-  confetti: TabletopConfettiSpec[];
-}
-
+/** Decorative wooden A-frame stand and brass chute supporting the Lô Tô drum. */
 export function LottoStandAndChute() {
   return (
     <group position={[LO_TO_DRUM_POS[0], 0, LO_TO_DRUM_POS[2]]}>
@@ -70,6 +66,7 @@ export function LottoStandAndChute() {
   );
 }
 
+/** Interactive rotating brass Lô Tô cage containing instanced tumbling balls. */
 export function LottoDrumCage({
   remainingCount,
   canDraw,
@@ -191,146 +188,6 @@ export function LottoDrumCage({
         <sphereGeometry args={[LO_TO_INNER_BALL_RADIUS, 12, 10]} />
         <meshStandardMaterial roughness={0.18} metalness={0.08} />
       </instancedMesh>
-    </group>
-  );
-}
-
-export function HeroRevealBall({
-  lastNumber,
-  animRef,
-}: {
-  lastNumber: number | null;
-  animRef: MutableRefObject<LoToAnimState>;
-}) {
-  const ballRef = useRef<THREE.Mesh>(null);
-  const bundle = useMemo(
-    () => (lastNumber !== null ? createLoToBallTexture(lastNumber, 512, 256) : null),
-    [lastNumber],
-  );
-
-  useEffect(() => () => bundle?.dispose(), [bundle]);
-
-  useFrame(() => {
-    const mesh = ballRef.current;
-    if (!mesh || lastNumber === null) return;
-    const anim = animRef.current;
-    const pose = computeLoToHeroBallPose(
-      anim.heroAge,
-      LO_TO_HERO_REVEAL_SEC,
-      LO_TO_CHUTE_ORIGIN,
-      LO_TO_HERO_REST_POS,
-      anim.idleTime,
-    );
-    mesh.position.set(pose.position[0], pose.position[1], pose.position[2]);
-    mesh.rotation.set(pose.rotation[0], pose.rotation[1], pose.rotation[2]);
-    mesh.scale.setScalar(pose.scale);
-  });
-
-  if (lastNumber === null || !bundle) return null;
-
-  return (
-    <mesh ref={ballRef} position={LO_TO_HERO_REST_POS} castShadow receiveShadow>
-      <sphereGeometry args={[HERO_BALL_RADIUS, 28, 20]} />
-      <meshStandardMaterial map={bundle.texture} roughness={0.16} metalness={0.08} />
-    </mesh>
-  );
-}
-
-function RecentBallItem({
-  ballNumber,
-  position,
-  isNewest,
-  isWinning,
-  texture,
-}: {
-  ballNumber: number;
-  position: readonly [number, number, number];
-  isNewest: boolean;
-  isWinning: boolean;
-  texture: THREE.CanvasTexture;
-}) {
-  const scale = isWinning ? 1.18 : isNewest ? 1.1 : 1;
-  return (
-    <mesh
-      key={ballNumber}
-      position={[position[0], position[1], position[2]]}
-      rotation={[-0.56, 0, 0]}
-      scale={scale}
-      castShadow
-    >
-      <sphereGeometry args={[RAIL_BALL_RADIUS, 20, 14]} />
-      <meshStandardMaterial
-        map={texture}
-        roughness={0.2}
-        metalness={0.06}
-        emissive={isWinning ? '#fde047' : '#000000'}
-        emissiveIntensity={isWinning ? 0.32 : 0}
-      />
-    </mesh>
-  );
-}
-
-export function RecentBallRail({
-  calledNumbers,
-  winningRow,
-}: {
-  calledNumbers: readonly number[];
-  winningRow: readonly number[];
-}) {
-  const recent = useMemo(
-    () => [...calledNumbers].slice(-MAX_RAIL_BALLS).reverse(),
-    [calledNumbers],
-  );
-  const winningSet = useMemo(() => new Set(winningRow), [winningRow]);
-  const texCacheRef = useRef<Map<number, LoToBallTextureBundle>>(new Map());
-
-  const bundles = useMemo(() => {
-    const cache = texCacheRef.current;
-    const keep = new Set(recent);
-    for (const [num, b] of cache) {
-      if (!keep.has(num)) {
-        b.dispose();
-        cache.delete(num);
-      }
-    }
-    return recent.map((num) => {
-      let existing = cache.get(num);
-      if (!existing) {
-        existing = createLoToBallTexture(num, 256, 128);
-        cache.set(num, existing);
-      }
-      return { num, texture: existing.texture };
-    });
-  }, [recent]);
-
-  useEffect(
-    () => () => {
-      for (const b of texCacheRef.current.values()) b.dispose();
-      texCacheRef.current.clear();
-    },
-    [],
-  );
-
-  return (
-    <group>
-      <mesh position={[0, 0.08, 1.18]} castShadow receiveShadow>
-        <boxGeometry args={[5.4, 0.16, 0.66]} />
-        <meshStandardMaterial color="#4a1410" roughness={0.4} metalness={0.14} />
-      </mesh>
-      <mesh position={[0, 0.16, 1.48]} castShadow>
-        <boxGeometry args={[5.46, 0.06, 0.08]} />
-        <meshStandardMaterial color="#d97706" roughness={0.28} metalness={0.82} />
-      </mesh>
-      {bundles.map((item, idx) => (
-        <RecentBallItem
-          key={item.num}
-          ballNumber={item.num}
-          position={computeLoToRailSlotPosition(idx, bundles.length)}
-          isNewest={idx === 0}
-          isWinning={winningSet.has(item.num)}
-          texture={item.texture}
-        />
-      ))}
     </group>
   );
 }
