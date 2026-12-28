@@ -1,0 +1,8 @@
+# Default owners for critical platform, worker, CI/deploy, and governance paths
+/.github/ @thanhtrixx
+/AGENTS.md @thanhtrixx
+/apps/worker/ @thanhtrixx
+/scripts/deploy.ts @thanhtrixx
+/scripts/check-bundle-budget.ts @thanhtrixx
+/package.json @thanhtrixx
+/pnpm-lock.yaml @thanhtrixx
