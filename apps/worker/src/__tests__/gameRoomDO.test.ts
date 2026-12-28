@@ -677,13 +677,13 @@ describe('GameRoomDO & Worker routes', () => {
     >;
     const specView = specRaw as unknown as XiDachPlayerView;
 
-    expect(['PLAYER_TURNS', 'REVEALED', 'GAME_OVER']).toContain(specView.phase);
+    expect(['PLAYER_TURNS', 'DEALER_TURN', 'REVEALED', 'GAME_OVER']).toContain(specView.phase);
     expect(specView.dealerId).toBe(room.hostId);
     for (const raw of [hostRaw, guestRaw, specRaw]) {
       expect('rngState' in raw).toBe(false);
       expect('drawPile' in raw).toBe(false);
     }
-    if (specView.phase === 'PLAYER_TURNS') {
+    if (specView.phase === 'PLAYER_TURNS' || specView.phase === 'DEALER_TURN') {
       expect(specView.myHand).toHaveLength(0);
       expect(specView.revealedHands).toBeNull();
     }

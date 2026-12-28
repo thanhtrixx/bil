@@ -12,8 +12,62 @@ import {
   resolveValidatedConfig,
 } from './roomTypes';
 
+interface BuildSeatParams {
+  seatIndex: number;
+  playerId: string;
+  name: string;
+  avatar: string;
+  color: string;
+  isBot: boolean;
+  connected: boolean;
+  isHost: boolean;
+  personality?: BotPersonality;
+}
+
+function buildSeat(params: BuildSeatParams): GenericRoomSeat {
+  const { personality, ...base } = params;
+  return {
+    ...base,
+    ...(personality !== undefined ? { personality } : {}),
+    afkConsecutiveTurns: 0,
+    botTakeover: false,
+  };
+}
+
+function checkRoomCapacity(
+  room: RoomInternalState,
+  maxPlayers: number,
+): { ok: false; code: string; message: string } | null {
+  if (room.seats.length >= maxPlayers) {
+    return {
+      ok: false,
+      code: 'ROOM_FULL',
+      message: `Room is full (max ${maxPlayers} players).`,
+    };
+  }
+  return null;
+}
+
 function resetSeatAfk(seats: readonly GenericRoomSeat[]): GenericRoomSeat[] {
   return seats.map((s) => ({ ...s, afkConsecutiveTurns: 0, botTakeover: false }));
+}
+
+function resetRoomToLobby(
+  room: RoomInternalState,
+  nowMs: number,
+  overrides?: Pick<RoomInternalState, 'gameId' | 'gameConfig'>,
+): RoomInternalState {
+  return {
+    ...room,
+    ...overrides,
+    status: 'lobby',
+    seats: resetSeatAfk(room.seats),
+    gameState: null,
+    turnDeadlineMs: null,
+    timerExtendedThisTurn: false,
+    version: room.version + 1,
+    lastActivityMs: nowMs,
+  };
 }
 
 function reconnectSeat(
@@ -52,7 +106,7 @@ export function createInitialRoom(
 
   const hostPlayerId = `p-${crypto.randomUUID().slice(0, 8)}`;
   const hostSeatToken = generateSeatToken();
-  const hostSeat: GenericRoomSeat = {
+  const hostSeat = buildSeat({
     seatIndex: 0,
     playerId: hostPlayerId,
     name: options.hostName ?? 'Host',
@@ -61,9 +115,7 @@ export function createInitialRoom(
     isBot: false,
     connected: false,
     isHost: true,
-    afkConsecutiveTurns: 0,
-    botTakeover: false,
-  };
+  });
 
   return {
     ok: true,
@@ -99,17 +151,12 @@ export function joinRoom(
   if (room.status !== 'lobby') {
     return { ok: false, code: 'ROOM_STARTED', message: 'Match has already started.' };
   }
-  if (room.seats.length >= def.capabilities.maxPlayers) {
-    return {
-      ok: false,
-      code: 'ROOM_FULL',
-      message: `Room is full (max ${def.capabilities.maxPlayers} players).`,
-    };
-  }
+  const capacityErr = checkRoomCapacity(room, def.capabilities.maxPlayers);
+  if (capacityErr) return capacityErr;
 
   const playerId = `p-${crypto.randomUUID().slice(0, 8)}`;
   const seatToken = generateSeatToken();
-  const newSeat: GenericRoomSeat = {
+  const newSeat = buildSeat({
     seatIndex: room.seats.length,
     playerId,
     name: payload.name.trim(),
@@ -118,9 +165,7 @@ export function joinRoom(
     isBot: false,
     connected: true,
     isHost: false,
-    afkConsecutiveTurns: 0,
-    botTakeover: false,
-  };
+  });
 
   return {
     ok: true,
@@ -224,18 +269,7 @@ export function switchRoomGame(
 
   return {
     ok: true,
-    room: {
-      ...room,
-      gameId: targetDef.id,
-      gameConfig: resolved.config,
-      status: 'lobby',
-      seats: resetSeatAfk(room.seats),
-      gameState: null,
-      turnDeadlineMs: null,
-      timerExtendedThisTurn: false,
-      version: room.version + 1,
-      lastActivityMs: nowMs,
-    },
+    room: resetRoomToLobby(room, nowMs, { gameId: targetDef.id, gameConfig: resolved.config }),
   };
 }
 
@@ -252,16 +286,11 @@ export function addBotSeat(
   if (!def.capabilities.supportsBots) {
     return { ok: false, code: 'BOTS_DISABLED', message: 'Bots are not supported for this game.' };
   }
-  if (room.seats.length >= def.capabilities.maxPlayers) {
-    return {
-      ok: false,
-      code: 'ROOM_FULL',
-      message: `Room is full (max ${def.capabilities.maxPlayers} players).`,
-    };
-  }
+  const capacityErr = checkRoomCapacity(room, def.capabilities.maxPlayers);
+  if (capacityErr) return capacityErr;
 
   const botCount = room.seats.filter((s) => s.isBot).length;
-  const botSeat: GenericRoomSeat = {
+  const botSeat = buildSeat({
     seatIndex: room.seats.length,
     playerId: `bot-${crypto.randomUUID().slice(0, 8)}`,
     name: `Bot ${botCount + 1}`,
@@ -271,9 +300,7 @@ export function addBotSeat(
     personality: personality ?? BOT_PERSONALITIES[botCount % BOT_PERSONALITIES.length]!,
     connected: true,
     isHost: false,
-    afkConsecutiveTurns: 0,
-    botTakeover: false,
-  };
+  });
 
   return {
     ok: true,
@@ -346,15 +373,6 @@ export function rematchRoom(
 
   return {
     ok: true,
-    room: {
-      ...room,
-      status: 'lobby',
-      seats: resetSeatAfk(room.seats),
-      gameState: null,
-      turnDeadlineMs: null,
-      timerExtendedThisTurn: false,
-      version: room.version + 1,
-      lastActivityMs: nowMs,
-    },
+    room: resetRoomToLobby(room, nowMs),
   };
 }

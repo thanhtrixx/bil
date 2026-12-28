@@ -6,8 +6,11 @@ import {
   createInitialRoom,
   joinRoom,
   rematchRoom,
+  removeSeat,
+  setSeatConnected,
   switchRoomGame,
   updateRoomConfig,
+  updateSeat,
 } from '../_internal/lobbyLogic';
 import {
   allowEmote,
@@ -26,14 +29,26 @@ import { secretDuelDefinition } from './mockDuelGame';
 
 const monopolyDef = DEFAULT_GAME_REGISTRY.require('monopoly');
 
-function createStartedMonopolyRoom() {
-  const created = createInitialRoom(
-    'ABC234',
-    { gameId: 'monopoly', hostName: 'Alice' },
-    monopolyDef,
-    1_000,
+function expectOk<T extends { ok: true }>(
+  res: T | { ok: false; code: string; message: string },
+): T {
+  if (!res.ok) throw new Error(`Expected ok, got ${res.code}: ${res.message}`);
+  return res;
+}
+
+function expectErrCode(res: { ok: true } | { ok: false; code: string }, code: string): void {
+  expect(res.ok).toBe(false);
+  if (!res.ok) expect(res.code).toBe(code);
+}
+
+function createMonopolyLobby() {
+  return expectOk(
+    createInitialRoom('ABC234', { gameId: 'monopoly', hostName: 'Alice' }, monopolyDef, 1_000),
   );
-  if (!created.ok) throw new Error('create failed');
+}
+
+function createStartedMonopolyRoom() {
+  const created = createMonopolyLobby();
   const joined = joinRoom(created.room, monopolyDef, { name: 'Bob' }, 1_100);
   if (!joined.ok) throw new Error('join failed');
   const started = startGame(joined.room, monopolyDef, created.hostPlayerId, 2_000);
@@ -257,5 +272,156 @@ describe('roomLogic', () => {
     expect(allowEmote(history, 'p1', 1300)).toBe(true);
     expect(allowEmote(history, 'p1', 1400)).toBe(false);
     expect(allowEmote(history, 'p1', 7000)).toBe(true);
+  });
+
+  it('initializes human and bot seats with clean AFK defaults and collision avoidance', () => {
+    const created = createMonopolyLobby();
+    const host = created.room.seats[0]!;
+    expect(host).toMatchObject({ afkConsecutiveTurns: 0, botTakeover: false });
+    expect('personality' in host).toBe(false);
+
+    const joined = joinRoom(
+      created.room,
+      monopolyDef,
+      { name: '  Bob  ', avatar: host.avatar, color: host.color },
+      1_100,
+    );
+    if (!joined.ok) throw new Error('join failed');
+    const guest = joined.room.seats[1]!;
+    expect(guest).toMatchObject({ name: 'Bob', afkConsecutiveTurns: 0, botTakeover: false });
+    expect('personality' in guest).toBe(false);
+    expect(guest.avatar).not.toBe(host.avatar);
+    expect(guest.color).not.toBe(host.color);
+
+    const b1 = addBotSeat(joined.room, monopolyDef, created.hostPlayerId, 'balanced', 1_200);
+    if (!b1.ok) throw new Error('bot1 failed');
+    const b2 = addBotSeat(b1.room, monopolyDef, created.hostPlayerId, undefined, 1_300);
+    if (!b2.ok) throw new Error('bot2 failed');
+    const bots = b2.room.seats.slice(2);
+    expect(bots[0]).toMatchObject({
+      isBot: true,
+      personality: 'balanced',
+      afkConsecutiveTurns: 0,
+      botTakeover: false,
+    });
+    expect(bots[1]?.personality).toBeTruthy();
+    expect(new Set(b2.room.seats.map((s) => s.avatar)).size).toBe(4);
+    expect(new Set(b2.room.seats.map((s) => s.color)).size).toBe(4);
+  });
+
+  it('enforces capacity and phase guards on joinRoom and addBotSeat', () => {
+    const started = createStartedMonopolyRoom();
+    expectErrCode(joinRoom(started.room, monopolyDef, { name: 'Eve' }, 2_500), 'ROOM_STARTED');
+
+    const noBotsDef = {
+      ...secretDuelDefinition,
+      capabilities: { ...secretDuelDefinition.capabilities, supportsBots: false },
+    };
+    const duel = expectOk(createInitialRoom('DUE234', { gameId: 'secret-duel' }, noBotsDef, 1_000));
+    expectErrCode(
+      addBotSeat(duel.room, noBotsDef, duel.hostPlayerId, undefined, 1_100),
+      'BOTS_DISABLED',
+    );
+
+    const full = expectOk(joinRoom(duel.room, secretDuelDefinition, { name: 'Bob' }, 1_200));
+    expectErrCode(joinRoom(full.room, secretDuelDefinition, { name: 'Cara' }, 1_300), 'ROOM_FULL');
+    expectErrCode(
+      addBotSeat(full.room, secretDuelDefinition, duel.hostPlayerId, undefined, 1_400),
+      'ROOM_FULL',
+    );
+  });
+
+  it('updates seats with trimming, whitespace fallback, and phase/existence guards', () => {
+    const created = createMonopolyLobby();
+    const renamed = updateSeat(
+      created.room,
+      created.hostPlayerId,
+      { name: '  Alicia  ', avatar: 'car', color: '#112233', teamId: 'red' },
+      1_100,
+    );
+    if (!renamed.ok) throw new Error('update failed');
+    expect(renamed.room.seats[0]).toMatchObject({
+      name: 'Alicia',
+      avatar: 'car',
+      color: '#112233',
+      teamId: 'red',
+    });
+
+    const blank = updateSeat(renamed.room, created.hostPlayerId, { name: '   ' }, 1_200);
+    if (!blank.ok) throw new Error('blank update failed');
+    expect(blank.room.seats[0]?.name).toBe('Alicia');
+
+    const missing = updateSeat(blank.room, 'missing-id', { name: 'Ghost' }, 1_300);
+    expect(missing.ok ? '' : missing.code).toBe('SEAT_NOT_FOUND');
+
+    const started = createStartedMonopolyRoom();
+    const inGame = updateSeat(started.room, started.hostPlayerId, { name: 'Nope' }, 2_500);
+    expect(inGame.ok ? '' : inGame.code).toBe('INVALID_PHASE');
+  });
+
+  it('removes non-host seats, re-indexes seatIndex, and deletes seatToken', () => {
+    const created = createMonopolyLobby();
+    const bob = joinRoom(created.room, monopolyDef, { name: 'Bob' }, 1_100);
+    if (!bob.ok) throw new Error('bob join failed');
+    const cara = joinRoom(bob.room, monopolyDef, { name: 'Cara' }, 1_200);
+    if (!cara.ok) throw new Error('cara join failed');
+
+    const selfErr = removeSeat(cara.room, created.hostPlayerId, created.hostPlayerId, 1_300);
+    expect(selfErr.ok ? '' : selfErr.code).toBe('INVALID_TARGET');
+    const missingErr = removeSeat(cara.room, created.hostPlayerId, 'nope', 1_400);
+    expect(missingErr.ok ? '' : missingErr.code).toBe('SEAT_NOT_FOUND');
+
+    const removed = removeSeat(cara.room, created.hostPlayerId, bob.playerId, 1_500);
+    if (!removed.ok) throw new Error('remove failed');
+    expect(removed.room.seats.map((s) => [s.name, s.seatIndex])).toEqual([
+      ['Alice', 0],
+      ['Cara', 1],
+    ]);
+    expect(bob.playerId in removed.room.seatTokens).toBe(false);
+    expect(removed.room.seatTokens[cara.playerId]).toBe(cara.seatToken);
+  });
+
+  it('updates seat connection flag, version, and lastActivityMs', () => {
+    const created = createMonopolyLobby();
+    const next = setSeatConnected(created.room, created.hostPlayerId, true, 5_000);
+    expect(next.seats[0]?.connected).toBe(true);
+    expect(next.version).toBe(created.room.version + 1);
+    expect(next.lastActivityMs).toBe(5_000);
+  });
+
+  it('resets AFK/timer/gameState on rematch and game switch and guards TOO_MANY_PLAYERS', () => {
+    const lobby = createMonopolyLobby();
+    const s2 = expectOk(joinRoom(lobby.room, monopolyDef, { name: 'Bob' }, 1_100));
+    const s3 = expectOk(joinRoom(s2.room, monopolyDef, { name: 'Cara' }, 1_200));
+    expectErrCode(
+      switchRoomGame(s3.room, secretDuelDefinition, lobby.hostPlayerId, undefined, 2_000),
+      'TOO_MANY_PLAYERS',
+    );
+
+    const dirtyFinished = {
+      ...s2.room,
+      status: 'finished' as const,
+      gameState: { fake: true },
+      turnDeadlineMs: 9_999,
+      timerExtendedThisTurn: true,
+      seats: s2.room.seats.map((s, i) =>
+        i === 0 ? { ...s, afkConsecutiveTurns: 2, botTakeover: true } : s,
+      ),
+    };
+    const resets = [
+      expectOk(rematchRoom(dirtyFinished, lobby.hostPlayerId, 3_000)),
+      expectOk(
+        switchRoomGame(dirtyFinished, secretDuelDefinition, lobby.hostPlayerId, undefined, 3_000),
+      ),
+    ];
+    for (const res of resets) {
+      expect(res.room).toMatchObject({
+        status: 'lobby',
+        gameState: null,
+        turnDeadlineMs: null,
+        timerExtendedThisTurn: false,
+      });
+      expect(res.room.seats.every((s) => s.afkConsecutiveTurns === 0 && !s.botTakeover)).toBe(true);
+    }
   });
 });
