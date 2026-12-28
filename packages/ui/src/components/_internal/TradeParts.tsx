@@ -19,7 +19,7 @@ import {
   GameButton,
   GameIcon,
   KeycapHint,
-  TokenIcon,
+  PlayerMedallion,
 } from '../../primitives';
 import type { TradePrefill } from '../../types';
 import type { CommandDispatch } from './propertyActions';
@@ -45,18 +45,6 @@ function getFairnessStyle(
     label: t.tradeFavorsThem,
     badgeTone: 'border border-amber-400/55 bg-amber-500/25 text-amber-200',
   };
-}
-
-function PlayerMedallion({ player }: { player: PlayerState | undefined }) {
-  if (!player) return null;
-  return (
-    <span
-      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-amber-200/55 text-white shadow-sm"
-      style={{ backgroundColor: player.color }}
-    >
-      <TokenIcon token={player.token} className="h-3.5 w-3.5" />
-    </span>
-  );
 }
 
 /** Brass balance-scale readout comparing estimated value and monopoly impact of both trade sides. */
@@ -199,8 +187,7 @@ function IncomingTradeColumn({
         <div className={`text-xs font-bold ${headerClass}`}>{header}</div>
       </div>
       <div className={`game-font-display mt-2 text-lg font-extrabold tabular-nums ${cashClass}`}>
-        {board.currencySymbol}
-        {cash.toLocaleString()}
+        {formatMoney(cash, board.currencySymbol)}
       </div>
       {jailCards > 0 && (
         <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-sky-300">
@@ -577,16 +564,14 @@ function TilePriceMeta({
           {ownedCount}/{groupTiles.length}
         </span>
         <span className="font-bold text-amber-100">
-          {board.currencySymbol}
-          {tile.price}
+          {formatMoney(tile.price, board.currencySymbol)}
         </span>
       </span>
     );
   }
   return (
     <span className="ml-auto shrink-0 text-[10px] font-bold text-amber-100 tabular-nums">
-      {board.currencySymbol}
-      {tile.price}
+      {formatMoney(tile.price, board.currencySymbol)}
     </span>
   );
 }

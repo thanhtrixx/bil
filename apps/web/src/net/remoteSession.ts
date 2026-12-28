@@ -1,13 +1,11 @@
 import {
-  type ClientWsMessage,
-  type MapId,
-  type RoomPreview,
-  RoomPreviewSchema,
-  type RoomSnapshot,
-  type ServerWsMessage,
-  ServerWsMessageSchema,
-  type TokenKind,
-} from '@bil/engine';
+  type GenericClientWsMessage,
+  type GenericRoomPreview,
+  GenericRoomPreviewSchema,
+  type GenericRoomSnapshot,
+  type GenericServerWsMessage,
+  GenericServerWsMessageSchema,
+} from '@bil/game-core';
 import {
   type RoomConnectionStatus,
   readStoredJson,
@@ -19,19 +17,21 @@ const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 8000] as const;
 
 /** Options for creating a new online multiplayer room via HTTP. */
 export interface CreateRoomOptions {
+  gameId?: string;
   name: string;
-  token?: TokenKind;
+  avatar?: string;
   color?: string;
-  mapId?: MapId;
   turnTimerSeconds?: number;
+  gameConfig?: unknown;
 }
 
 /** Options for joining an existing online multiplayer room over WebSocket. */
 export interface JoinRoomOptions {
   name: string;
-  token?: TokenKind;
+  avatar?: string;
   color?: string;
   seatToken?: string;
+  asSpectator?: boolean;
 }
 
 /** Response returned by POST /api/rooms when creating a multiplayer room. */
@@ -44,11 +44,11 @@ export interface CreateRoomResult {
 /** Lifecycle and message callbacks emitted by RemoteGameSession. */
 export interface RemoteSessionCallbacks {
   onStatusChange?: (status: RoomConnectionStatus) => void;
-  onWelcome?: (msg: Extract<ServerWsMessage, { type: 'WELCOME' }>) => void;
-  onRoomSync?: (room: RoomSnapshot) => void;
-  onEventsBroadcast?: (msg: Extract<ServerWsMessage, { type: 'EVENTS_BROADCAST' }>) => void;
-  onEmote?: (msg: Extract<ServerWsMessage, { type: 'EMOTE_BROADCAST' }>) => void;
-  onCommandRejected?: (msg: Extract<ServerWsMessage, { type: 'COMMAND_REJECTED' }>) => void;
+  onWelcome?: (msg: Extract<GenericServerWsMessage, { type: 'WELCOME' }>) => void;
+  onRoomSync?: (room: GenericRoomSnapshot) => void;
+  onEventsBroadcast?: (msg: Extract<GenericServerWsMessage, { type: 'EVENTS_BROADCAST' }>) => void;
+  onEmote?: (msg: Extract<GenericServerWsMessage, { type: 'EMOTE_BROADCAST' }>) => void;
+  onCommandRejected?: (msg: Extract<GenericServerWsMessage, { type: 'COMMAND_REJECTED' }>) => void;
   onError?: (message: string, code?: string) => void;
 }
 
@@ -116,11 +116,12 @@ export class RemoteGameSession {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        gameId: opts.gameId ?? 'monopoly',
         hostName: opts.name,
-        token: opts.token,
+        avatar: opts.avatar,
         color: opts.color,
-        mapId: opts.mapId,
         turnTimerSeconds: opts.turnTimerSeconds,
+        gameConfig: opts.gameConfig,
       }),
     });
     const created = await parseJsonOrThrow<CreateRoomResult>(res);
@@ -132,11 +133,11 @@ export class RemoteGameSession {
   }
 
   /** Fetch public room preview metadata via GET /api/rooms/:code. */
-  async getRoomPreview(code: string): Promise<RoomPreview> {
+  async getRoomPreview(code: string): Promise<GenericRoomPreview> {
     const normalized = code.trim().toUpperCase();
     const res = await fetch(`${this.baseUrl}/api/rooms/${encodeURIComponent(normalized)}`);
     const raw = await parseJsonOrThrow<unknown>(res);
-    return RoomPreviewSchema.parse(raw);
+    return GenericRoomPreviewSchema.parse(raw);
   }
 
   /** Connect to a room WebSocket and send JOIN_ROOM (reusing any stored seatToken for F5 reconnect). */
@@ -151,8 +152,8 @@ export class RemoteGameSession {
     this.openSocket();
   }
 
-  /** Send a typed ClientWsMessage if the WebSocket is currently open. */
-  send(msg: ClientWsMessage): boolean {
+  /** Send a typed GenericClientWsMessage if the WebSocket is currently open. */
+  send(msg: GenericClientWsMessage): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     this.ws.send(JSON.stringify(msg));
     return true;
@@ -184,9 +185,10 @@ export class RemoteGameSession {
       this.send({
         type: 'JOIN_ROOM',
         name: joinOpts.name,
-        token: joinOpts.token,
+        avatar: joinOpts.avatar,
         color: joinOpts.color,
         seatToken: joinOpts.seatToken ?? stored?.seatToken,
+        asSpectator: joinOpts.asSpectator,
       });
     };
 
@@ -218,18 +220,20 @@ export class RemoteGameSession {
     } catch {
       return;
     }
-    const parsed = ServerWsMessageSchema.safeParse(parsedJson);
+    const parsed = GenericServerWsMessageSchema.safeParse(parsedJson);
     if (!parsed.success) return;
     this.dispatchMessage(roomCode, parsed.data);
   }
 
-  private dispatchMessage(roomCode: string, msg: ServerWsMessage): void {
+  private dispatchMessage(roomCode: string, msg: GenericServerWsMessage): void {
     switch (msg.type) {
       case 'WELCOME':
-        writeStoredJson(getSeatStorageKey(roomCode), {
-          seatToken: msg.seatToken,
-          playerId: msg.playerId,
-        });
+        if (msg.seatToken !== null && msg.playerId !== null) {
+          writeStoredJson(getSeatStorageKey(roomCode), {
+            seatToken: msg.seatToken,
+            playerId: msg.playerId,
+          });
+        }
         this.callbacks.onWelcome?.(msg);
         break;
       case 'ROOM_SYNC':

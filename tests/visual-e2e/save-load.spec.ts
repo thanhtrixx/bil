@@ -10,8 +10,8 @@ test.describe('Save / Load & Import / Delete E2E', () => {
     });
     page.on('pageerror', (err) => errors.push(err.message));
 
-    await page.goto('/');
-    await expect(page.getByTestId('start-game-btn')).toBeVisible();
+    await page.goto('/games/monopoly');
+    await expect(page.getByTestId('start-game-btn')).toBeVisible({ timeout: 15_000 });
 
     // Start a game from Lobby
     await page.getByTestId('start-game-btn').click();
@@ -24,7 +24,7 @@ test.describe('Save / Load & Import / Delete E2E', () => {
 
     // Reload page and return to Lobby
     await page.reload();
-    await expect(page.getByTestId('lobby-saveload-btn')).toBeVisible();
+    await expect(page.getByTestId('lobby-saveload-btn')).toBeVisible({ timeout: 15_000 });
 
     // Open Save/Load modal from Lobby and load Slot 1
     await page.getByTestId('lobby-saveload-btn').click();
@@ -51,7 +51,7 @@ test.describe('Save / Load & Import / Delete E2E', () => {
     });
     page.on('pageerror', (err) => errors.push(err.message));
 
-    await page.goto('/');
+    await page.goto('/games/monopoly');
     await page.getByTestId('start-game-btn').click();
     await expect(page.locator('canvas')).toBeVisible();
     await page.evaluate(() => window.__BIL_DEBUG__?.waitForIdle());

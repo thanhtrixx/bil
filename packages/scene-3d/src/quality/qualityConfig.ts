@@ -1,4 +1,4 @@
-import type { QualityTier } from '@bil/shared';
+import { clamp, type QualityTier } from '@bil/shared';
 
 export type { QualityTier };
 
@@ -70,7 +70,7 @@ export function computeBudgetedMaxDpr(
 ): number {
   const area = Math.max(1, cssWidth * cssHeight);
   const budgetDpr = Math.sqrt(preset.maxPixels / area);
-  return Math.max(preset.dpr[0], Math.min(preset.dpr[1], budgetDpr));
+  return clamp(budgetDpr, preset.dpr[0], preset.dpr[1]);
 }
 
 /** Detect a conservative default QualityTier based on device pointer type and CPU cores. */

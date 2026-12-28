@@ -1,3 +1,4 @@
+import { formatMoney } from '@bil/shared';
 import { useEffect, useRef, useState } from 'react';
 
 /** Props for the animated numeric display with floating delta indicator. */
@@ -15,8 +16,7 @@ interface FloatingDelta {
 }
 
 function formatDeltaText(amount: number, prefix: string, suffix: string): string {
-  const sign = amount > 0 ? '+' : '-';
-  return `${sign}${prefix}${Math.abs(amount).toLocaleString()}${suffix}`;
+  return `${formatMoney(amount, prefix, { signed: true })}${suffix}`;
 }
 
 /** Smoothly animated numeric display with directional flash and floating delta badge. */
@@ -100,8 +100,7 @@ export function AnimatedNumber({
       <span
         className={`inline-block tabular-nums transition-transform duration-150 ${className} ${flashClass}`.trim()}
       >
-        {prefix}
-        {displayValue.toLocaleString()}
+        {formatMoney(displayValue, prefix)}
         {suffix}
       </span>
       {delta && (

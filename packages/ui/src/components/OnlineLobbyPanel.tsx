@@ -5,9 +5,15 @@ import { useT } from '../i18n/translations';
 import { GameButton, GameIcon, TokenIcon } from '../primitives';
 import type { OnlineLobbyProps } from '../types';
 import { HouseRulesFields } from './_internal/HouseRulesFields';
+import { OnlineGameSwitcher } from './_internal/OnlineGameSwitcher';
 import { ConnectionStatusBadge } from './_internal/OnlineHudParts';
 
 const TURN_TIMER_OPTIONS: readonly number[] = [30, 45, 60, 90];
+
+const runOnlineClick = (fn: () => void, sfx?: () => void) => () => {
+  sfx?.();
+  fn();
+};
 
 function OnlineEntryForm({
   language,
@@ -19,10 +25,12 @@ function OnlineEntryForm({
   onClickSound?: () => void;
 }) {
   const t = useT(language);
-  const [playerName, setPlayerName] = useState('Minh');
+  const [playerName, setPlayerName] = useState(online.defaultProfile?.name ?? 'Minh');
   const [roomCodeInput, setRoomCodeInput] = useState(online.initialRoomCode ?? '');
-  const [token, setToken] = useState<TokenKind>('tophat');
-  const [color, setColor] = useState<string>('#ef4444');
+  const [token, setToken] = useState<TokenKind>(online.defaultProfile?.avatar ?? 'tophat');
+  const [color, setColor] = useState<string>(
+    online.defaultProfile?.color ?? shared.PLAYER_COLORS[0],
+  );
 
   const cleanName = playerName.trim() || 'Player';
   const cleanCode = roomCodeInput.trim().toUpperCase();
@@ -33,10 +41,10 @@ function OnlineEntryForm({
       <div className="game-panel-inset flex flex-wrap items-center gap-2.5 rounded-2xl p-3">
         <button
           type="button"
-          onClick={() => {
-            onClickSound?.();
-            setToken((cur) => shared.cycleNext(shared.TOKEN_KINDS, cur));
-          }}
+          onClick={runOnlineClick(
+            () => setToken((cur) => shared.cycleNext(shared.TOKEN_KINDS, cur)),
+            onClickSound,
+          )}
           className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-amber-200/50 text-white shadow"
           style={{ backgroundColor: color }}
           title={t.lobbyChooseToken}
@@ -58,10 +66,7 @@ function OnlineEntryForm({
               key={hex}
               type="button"
               aria-label={hex}
-              onClick={() => {
-                onClickSound?.();
-                setColor(hex);
-              }}
+              onClick={runOnlineClick(() => setColor(hex), onClickSound)}
               className={`h-5 w-5 cursor-pointer rounded-full border transition ${
                 color === hex ? 'scale-110 border-white ring-2 ring-amber-300' : 'border-white/30'
               }`}
@@ -85,10 +90,10 @@ function OnlineEntryForm({
             size="lg"
             data-testid="online-create-room-btn"
             disabled={isBusy}
-            onClick={() => {
-              onClickSound?.();
-              online.onCreateRoom({ name: cleanName, token, color });
-            }}
+            onClick={runOnlineClick(
+              () => online.onCreateRoom({ name: cleanName, token, color }),
+              onClickSound,
+            )}
           >
             <GameIcon name="crown" className="h-4 w-4" />
             <span>{t.onlineCreateRoom}</span>
@@ -110,10 +115,10 @@ function OnlineEntryForm({
             size="lg"
             data-testid="online-join-room-btn"
             disabled={isBusy || cleanCode.length < 6}
-            onClick={() => {
-              onClickSound?.();
-              online.onJoinRoom({ roomCode: cleanCode, name: cleanName, token, color });
-            }}
+            onClick={runOnlineClick(
+              () => online.onJoinRoom({ roomCode: cleanCode, name: cleanName, token, color }),
+              onClickSound,
+            )}
           >
             <GameIcon name="users" className="h-4 w-4" />
             <span>{t.onlineJoinRoom}</span>
@@ -180,10 +185,10 @@ function OnlineSeatCard({
       <button
         type="button"
         disabled={!isSelf}
-        onClick={() => {
-          onClickSound?.();
-          onUpdateSeat({ token: shared.cycleNext(shared.TOKEN_KINDS, seat.token) });
-        }}
+        onClick={runOnlineClick(
+          () => onUpdateSeat({ token: shared.cycleNext(shared.TOKEN_KINDS, seat.token) }),
+          onClickSound,
+        )}
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-100/50 text-white ${
           isSelf ? 'cursor-pointer hover:scale-105' : 'cursor-default'
         }`}
@@ -201,9 +206,7 @@ function OnlineSeatCard({
             onChange={(e) => setNameDraft(e.target.value)}
             onBlur={commitName}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.currentTarget.blur();
-              }
+              if (e.key === 'Enter') e.currentTarget.blur();
             }}
             className="w-full rounded bg-black/25 px-1.5 py-0.5 text-xs font-bold text-amber-50 focus:outline-none focus:ring-1 focus:ring-amber-400"
           />
@@ -227,10 +230,10 @@ function OnlineSeatCard({
       {isSelf && (
         <button
           type="button"
-          onClick={() => {
-            onClickSound?.();
-            onUpdateSeat({ color: shared.cycleNext(shared.PLAYER_COLORS, seat.color) });
-          }}
+          onClick={runOnlineClick(
+            () => onUpdateSeat({ color: shared.cycleNext(shared.PLAYER_COLORS, seat.color) }),
+            onClickSound,
+          )}
           className="h-5 w-5 shrink-0 cursor-pointer rounded-full border border-white/50"
           style={{ backgroundColor: seat.color }}
           title={t.lobbyChooseColor}
@@ -240,10 +243,7 @@ function OnlineSeatCard({
       {canRemove && (
         <button
           type="button"
-          onClick={() => {
-            onClickSound?.();
-            onRemoveSeat(seat.playerId);
-          }}
+          onClick={runOnlineClick(() => onRemoveSeat(seat.playerId), onClickSound)}
           className="cursor-pointer rounded-lg p-1 text-rose-300/80 hover:bg-rose-500/20 hover:text-rose-200"
         >
           <GameIcon name="close" className="h-3.5 w-3.5" />
@@ -257,18 +257,26 @@ function OnlineHostSettings({
   room,
   isHost,
   language,
-  onUpdateRoomConfig,
+  online,
   onClickSound,
 }: {
   room: RoomSnapshot;
   isHost: boolean;
   language: Language;
-  onUpdateRoomConfig: OnlineLobbyProps['onUpdateRoomConfig'];
+  online: OnlineLobbyProps;
   onClickSound?: () => void;
 }) {
   const t = useT(language);
+  const { availableGames, onSwitchGame, onUpdateRoomConfig } = online;
   return (
     <div className="game-panel-inset space-y-2.5 rounded-2xl p-3 text-xs">
+      <OnlineGameSwitcher
+        language={language}
+        isHost={isHost}
+        availableGames={availableGames}
+        onSwitchGame={onSwitchGame}
+        onClickSound={onClickSound}
+      />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-bold text-amber-200/85">{t.selectMap}</span>
         <div className="flex gap-1.5">
@@ -278,10 +286,7 @@ function OnlineHostSettings({
               variant={room.mapId === id ? 'gold' : 'wood'}
               size="sm"
               disabled={!isHost}
-              onClick={() => {
-                onClickSound?.();
-                onUpdateRoomConfig({ mapId: id });
-              }}
+              onClick={runOnlineClick(() => onUpdateRoomConfig({ mapId: id }), onClickSound)}
             >
               {MAPS[id].name[language]}
             </GameButton>
@@ -298,10 +303,10 @@ function OnlineHostSettings({
               variant={room.turnTimerSeconds === sec ? 'gold' : 'ghost'}
               size="sm"
               disabled={!isHost}
-              onClick={() => {
-                onClickSound?.();
-                onUpdateRoomConfig({ turnTimerSeconds: sec });
-              }}
+              onClick={runOnlineClick(
+                () => onUpdateRoomConfig({ turnTimerSeconds: sec }),
+                onClickSound,
+              )}
             >
               {sec}s
             </GameButton>
@@ -391,7 +396,7 @@ function OnlineWaitingRoom({
         room={room}
         isHost={isHost}
         language={language}
-        onUpdateRoomConfig={online.onUpdateRoomConfig}
+        online={online}
         onClickSound={onClickSound}
       />
 
@@ -401,10 +406,7 @@ function OnlineWaitingRoom({
             variant="rose"
             size="md"
             data-testid="online-leave-room-btn"
-            onClick={() => {
-              onClickSound?.();
-              online.onLeaveRoom();
-            }}
+            onClick={runOnlineClick(online.onLeaveRoom, onClickSound)}
           >
             {t.onlineLeaveRoom}
           </GameButton>
@@ -413,10 +415,7 @@ function OnlineWaitingRoom({
               variant="wood"
               size="md"
               data-testid="online-add-bot-btn"
-              onClick={() => {
-                onClickSound?.();
-                online.onAddBot('balanced');
-              }}
+              onClick={runOnlineClick(() => online.onAddBot('balanced'), onClickSound)}
             >
               <GameIcon name="users" className="h-4 w-4 text-sky-300" />
               <span>{t.onlineAddBot}</span>
@@ -431,10 +430,7 @@ function OnlineWaitingRoom({
             pulse={canStart}
             disabled={!canStart}
             data-testid="online-start-match-btn"
-            onClick={() => {
-              onClickSound?.();
-              online.onStartMatch();
-            }}
+            onClick={runOnlineClick(online.onStartMatch, onClickSound)}
           >
             <GameIcon name="dice" className="h-5 w-5" />
             <span>{t.onlineStartMatch}</span>

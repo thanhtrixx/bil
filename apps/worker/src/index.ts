@@ -1,4 +1,5 @@
-import { CreateRoomBodySchema, RoomCodeSchema } from '@bil/engine';
+import { GenericCreateRoomBodySchema, RoomCodeSchema } from '@bil/game-core';
+import { DEFAULT_GAME_REGISTRY } from './_internal/gameRegistry';
 import { generateRoomCode } from './_internal/roomTypes';
 import { GameRoomDO } from './GameRoomDO';
 
@@ -26,7 +27,7 @@ const MAX_BODY_BYTES = 8192;
 
 async function parseOptionalRoomBody(
   request: Request,
-): Promise<{ status: 413 } | ReturnType<typeof CreateRoomBodySchema.safeParse> | null> {
+): Promise<{ status: 413 } | ReturnType<typeof GenericCreateRoomBodySchema.safeParse> | null> {
   const lenHeader = Number(request.headers.get('content-length') ?? '0');
   if (Number.isFinite(lenHeader) && lenHeader > MAX_BODY_BYTES) {
     return { status: 413 };
@@ -36,11 +37,11 @@ async function parseOptionalRoomBody(
     return { status: 413 };
   }
   if (!raw.trim()) {
-    return CreateRoomBodySchema.safeParse({});
+    return GenericCreateRoomBodySchema.safeParse({});
   }
   try {
     const parsed: unknown = JSON.parse(raw);
-    return CreateRoomBodySchema.safeParse(parsed);
+    return GenericCreateRoomBodySchema.safeParse(parsed);
   } catch {
     return null;
   }
@@ -54,6 +55,9 @@ async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
   if (!parsed?.success) {
     return jsonResponse({ error: 'Invalid room creation payload.' }, 400);
   }
+  if (!DEFAULT_GAME_REGISTRY.has(parsed.data.gameId)) {
+    return jsonResponse({ error: 'Unknown gameId.' }, 400);
+  }
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateRoomCode();
@@ -62,7 +66,13 @@ async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
     if (existing) continue;
 
     const created = await stub.createRoom(code, parsed.data);
-    return jsonResponse(created, 201);
+    if (!created.ok) {
+      return jsonResponse({ error: created.message }, 400);
+    }
+    return jsonResponse(
+      { roomCode: created.roomCode, playerId: created.playerId, seatToken: created.seatToken },
+      201,
+    );
   }
 
   return jsonResponse({ error: 'Failed to allocate unique room code.' }, 503);

@@ -1,4 +1,13 @@
-import { type GameState, getBoardConfig, type Language } from '@bil/engine';
+import {
+  COLOR_GROUPS,
+  type GameState,
+  getBoardConfig,
+  getGroupTiles,
+  getOwnership,
+  groupHasAnyMortgaged,
+  hasMonopoly,
+  type Language,
+} from '@bil/engine';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -7,13 +16,15 @@ import {
   getTileIndexFromWorldPoint,
   getTileTransform,
   TILE_SURFACE_Y,
+  tileLocalToWorld,
 } from './boardLayout';
 import { createMonopolyGlowMaterial, createTileGlowMaterial } from './glowShaders';
 import {
-  disposeProceduralTextures,
+  acquireProceduralTextures,
   getBaizeFeltTextures,
   getContactShadowTexture,
   getWalnutWoodTextures,
+  releaseProceduralTextures,
 } from './proceduralTextureFactory';
 import {
   disposeUnusedTileTextures,
@@ -47,9 +58,6 @@ function createMergedTilesGeometry(): THREE.BufferGeometry {
     const { u0, v0, u1, v1 } = getTileAtlasUV(i);
     const hw = (t.width - 0.03) / 2;
     const hd = (t.depth - 0.03) / 2;
-    const cos = Math.cos(t.rotationY);
-    const sin = Math.sin(t.rotationY);
-    const y = TILE_SURFACE_Y + 0.005;
 
     // 4 corners in local tile space: TL, TR, BL, BR
     const corners: [number, number, number, number][] = [
@@ -62,12 +70,11 @@ function createMergedTilesGeometry(): THREE.BufferGeometry {
     const vBase = i * 4;
     for (let c = 0; c < 4; c++) {
       const [lx, lz, u, v] = corners[c]!;
-      const wx = t.position[0] + lx * cos + lz * sin;
-      const wz = t.position[2] - lx * sin + lz * cos;
+      const [wx, wy, wz] = tileLocalToWorld(t, lx, lz, 0.005);
 
       const pIdx = (vBase + c) * 3;
       positions[pIdx] = wx;
-      positions[pIdx + 1] = y;
+      positions[pIdx + 1] = wy;
       positions[pIdx + 2] = wz;
 
       normals[pIdx] = 0;
@@ -93,27 +100,21 @@ function createMergedTilesGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-function groupStreetTileIndices(mapId: GameState['mapId']): Map<string, number[]> {
-  const byGroup = new Map<string, number[]>();
-  for (const tile of getBoardConfig(mapId).tiles) {
-    if (tile.kind !== 'street') continue;
-    const list = byGroup.get(tile.group) ?? [];
-    list.push(tile.index);
-    byGroup.set(tile.group, list);
-  }
-  return byGroup;
-}
-
 function getCompletedMonopolyTileIndices(gameState: GameState): number[] {
+  const board = getBoardConfig(gameState.mapId);
   const result: number[] = [];
-  for (const indices of groupStreetTileIndices(gameState.mapId).values()) {
-    const ownerId = gameState.properties[indices[0]!]?.ownerId;
+  for (const group of COLOR_GROUPS) {
+    const groupTiles = getGroupTiles(board, group);
+    const firstTile = groupTiles[0];
+    if (!firstTile) continue;
+    const ownerId = getOwnership(gameState, firstTile.index)?.ownerId;
     if (!ownerId) continue;
-    const activeSet = indices.every(
-      (idx) =>
-        gameState.properties[idx]?.ownerId === ownerId && !gameState.properties[idx]?.mortgaged,
-    );
-    if (activeSet) result.push(...indices);
+    if (
+      hasMonopoly(gameState, board, ownerId, group) &&
+      !groupHasAnyMortgaged(gameState, board, group)
+    ) {
+      result.push(...groupTiles.map((t) => t.index));
+    }
   }
   return result;
 }
@@ -248,12 +249,13 @@ export function BoardMesh({
   const monopolyGlowMat = useMemo(() => createMonopolyGlowMaterial('#fbbf24'), []);
 
   useEffect(() => {
+    acquireProceduralTextures();
     return () => {
       mergedTilesGeo.dispose();
       overlayPlaneGeo.dispose();
       monopolyGlowMat.dispose();
       disposeUnusedTileTextures();
-      disposeProceduralTextures();
+      releaseProceduralTextures();
       document.body.style.cursor = 'auto';
     };
   }, [mergedTilesGeo, overlayPlaneGeo, monopolyGlowMat]);
@@ -379,7 +381,7 @@ export function BoardMesh({
           }
         }}
       >
-        <meshStandardMaterial map={atlasTexture} roughness={0.52} metalness={0.02} />
+        <meshStandardMaterial map={atlasTexture} roughness={0.86} metalness={0.0} />
       </mesh>
 
       {/* Instanced darkened overlays for mortgaged tiles */}

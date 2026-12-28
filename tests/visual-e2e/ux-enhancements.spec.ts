@@ -10,8 +10,8 @@ test.describe('UX Enhancements: Rules, Activity Log, Portfolio, Trade, PropertyM
     });
     page.on('pageerror', (err) => errors.push(err.message));
 
-    await page.goto('/');
-    await expect(page.getByTestId('start-game-btn')).toBeVisible();
+    await page.goto('/games/monopoly');
+    await expect(page.getByTestId('start-game-btn')).toBeVisible({ timeout: 15_000 });
 
     // Select 6P and change Bot personality
     await page.getByRole('button', { name: '6P' }).click();

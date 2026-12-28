@@ -5,9 +5,10 @@ import {
   type Language,
   type PlayerState,
 } from '@bil/engine';
+import { formatMoney } from '@bil/shared';
 import type { ReactNode } from 'react';
 import { useT } from '../../i18n/translations';
-import { GameButton, GameIcon, TokenIcon } from '../../primitives';
+import { GameButton, GameIcon, PlayerMedallion } from '../../primitives';
 import { ModalDialog } from '../ModalDialog';
 
 interface RankedPlayerEntry {
@@ -97,20 +98,16 @@ function VictoryPodium({
             className="flex w-28 flex-col items-center text-center sm:w-32"
           >
             {isFirst && <GameIcon name="crown" className="mb-0.5 h-4 w-4 text-amber-300" />}
-            <span
-              className={`inline-flex items-center justify-center rounded-full border-2 text-white ${
-                isFirst ? 'h-10 w-10' : 'h-9 w-9'
-              } ${style.ring}`}
-              style={{ backgroundColor: entry.player.color }}
-            >
-              <TokenIcon token={entry.player.token} className={isFirst ? 'h-5 w-5' : 'h-4 w-4'} />
-            </span>
+            <PlayerMedallion
+              player={entry.player}
+              size={isFirst ? 'xl' : 'lg'}
+              className={`border-2 ${isFirst ? 'h-10 w-10' : ''} ${style.ring}`}
+            />
             <div className="game-font-display mt-1 w-full truncate text-xs font-extrabold text-amber-50 sm:text-sm">
               {entry.player.name}
             </div>
             <div className={`text-[11px] font-bold tabular-nums ${style.badge}`}>
-              {currencySymbol}
-              {entry.netWorth.toLocaleString()}
+              {formatMoney(entry.netWorth, currencySymbol)}
             </div>
             <div
               className={`mt-1.5 flex w-full items-start justify-center rounded-t-xl border-x border-t pt-1 ${style.pedestal}`}
@@ -212,12 +209,7 @@ export function HudGameOverModal({
                   <span className="game-font-display w-5 font-extrabold text-amber-300 tabular-nums">
                     #{rank}
                   </span>
-                  <span
-                    className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-amber-200/50 text-white"
-                    style={{ backgroundColor: player.color }}
-                  >
-                    <TokenIcon token={player.token} className="h-3 w-3" />
-                  </span>
+                  <PlayerMedallion player={player} size="xs" className="border-amber-200/50" />
                   <span className="font-bold text-amber-50">{player.name}</span>
                   {player.bankrupt && (
                     <span className="rounded border border-rose-400/50 bg-rose-950/70 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
@@ -232,15 +224,13 @@ export function HudGameOverModal({
                   <span>
                     {t.rentCollectedLabel}:{' '}
                     <strong className="text-sky-300">
-                      {board.currencySymbol}
-                      {rentCollected}
+                      {formatMoney(rentCollected, board.currencySymbol)}
                     </strong>
                   </span>
                   <span>
                     {t.netWorth}:{' '}
                     <strong className="text-emerald-300">
-                      {board.currencySymbol}
-                      {netWorth.toLocaleString()}
+                      {formatMoney(netWorth, board.currencySymbol)}
                     </strong>
                   </span>
                 </div>
@@ -256,7 +246,7 @@ export function HudGameOverModal({
             subtitle={t.topPropertyLabel}
             value={
               topPropertyName && topTileEntry
-                ? `${topPropertyName} (${board.currencySymbol}${topTileEntry.amount})`
+                ? `${topPropertyName} (${formatMoney(topTileEntry.amount, board.currencySymbol)})`
                 : t.noData
             }
           />
@@ -272,7 +262,7 @@ export function HudGameOverModal({
             subtitle={t.rentCollectedLabel}
             value={
               rentKing
-                ? `${rentKing.player.name} (${board.currencySymbol}${rentKing.rentCollected})`
+                ? `${rentKing.player.name} (${formatMoney(rentKing.rentCollected, board.currencySymbol)})`
                 : t.noData
             }
           />

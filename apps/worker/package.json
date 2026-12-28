@@ -10,7 +10,14 @@
     "types": "wrangler types"
   },
   "dependencies": {
-    "@bil/engine": "workspace:*"
+    "@bil/engine": "workspace:*",
+    "@bil/game-bau-cua": "workspace:*",
+    "@bil/game-core": "workspace:*",
+    "@bil/game-lo-to": "workspace:*",
+    "@bil/game-tien-len": "workspace:*",
+    "@bil/game-uno": "workspace:*",
+    "@bil/game-xi-dach": "workspace:*",
+    "@bil/shared": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.8.2",

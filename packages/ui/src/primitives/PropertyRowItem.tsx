@@ -1,3 +1,4 @@
+import { formatMoney } from '@bil/shared';
 import type { ReactNode } from 'react';
 import { BuildingBadge } from './BuildingBadge';
 
@@ -50,8 +51,7 @@ export function PropertyRowItem({
 
       <div className="flex items-center gap-2.5">
         <span className="text-[11px] text-amber-200/70 tabular-nums">
-          {rentEarnedLabel}: {currencySymbol}
-          {rentEarned}
+          {rentEarnedLabel}: {formatMoney(rentEarned, currencySymbol)}
         </span>
         {action}
       </div>

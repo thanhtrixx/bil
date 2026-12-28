@@ -1,236 +1,212 @@
 import { soundEngine } from '@bil/audio';
+import { RoomCodeSchema } from '@bil/game-core';
+import type { GuestProfile } from '@bil/shared';
+import { PortalScreen, UI_COPY } from '@bil/ui';
 import {
-  createInitialState,
-  DEFAULT_HOUSE_RULES,
-  type GameSetupConfig,
-  type GameState,
-  getLegalCommandTypes,
-  type MapId,
-} from '@bil/engine';
-import {
-  BoardCanvas,
-  type PerfStats,
-  registerBilDebugHarness,
-  useAnimationDirector,
-} from '@bil/scene-3d';
-import { LobbyScreen } from '@bil/ui';
-import { useEffect, useMemo, useRef, useState } from 'react';
+  type ComponentType,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { AppErrorBoundary } from './_internal/AppErrorBoundary';
-import { AppHudLayer } from './_internal/AppHudLayer';
-import { SaveLoadModalHost, SettingsModalHost } from './_internal/AppModals';
-import {
-  getInitialRoomCodeFromUrl,
-  useOnlineHudContext,
-  useOnlineLobbyProps,
-} from './_internal/onlineAdapters';
-import { useBotController } from './hooks/useBotController';
-import { useGameStore } from './store/gameStore';
+import { PLAYABLE_GAME_IDS, PORTAL_GAME_CATALOG } from './_internal/gameCatalog';
+import { RemoteGameSession } from './net/remoteSession';
+import { useAppRoute } from './routing/appRouter';
+import { loadGuestProfile, saveGuestProfile } from './store/guestProfileManager';
+import { loadUserPreferences, updateUserPreferences } from './store/preferencesManager';
 
-const LOBBY_PREVIEW_PLAYERS: GameSetupConfig['players'] = [
-  { id: 'preview-1', name: 'Minh', isBot: false, token: 'tophat', color: '#ef4444' },
-  {
-    id: 'preview-2',
-    name: 'Linh',
-    isBot: true,
-    personality: 'balanced',
-    token: 'car',
-    color: '#3b82f6',
-  },
-  {
-    id: 'preview-3',
-    name: 'Khang',
-    isBot: true,
-    personality: 'aggressive',
-    token: 'ship',
-    color: '#10b981',
-  },
-  {
-    id: 'preview-4',
-    name: 'Vy',
-    isBot: true,
-    personality: 'conservative',
-    token: 'crown',
-    color: '#f59e0b',
-  },
-];
+interface LazyGameProps {
+  initialRoomCode?: string;
+  guestProfile?: GuestProfile;
+  onBackToPortal?: () => void;
+}
 
-const EMPTY_HIGHLIGHTS: number[] = [];
+const LAZY_GAMES: Record<string, ComponentType<LazyGameProps>> = {
+  monopoly: lazy(() => import('./games/monopoly/MonopolyGameApp')),
+  uno: lazy(() => import('./games/uno/UnoGameApp')),
+  'bau-cua': lazy(() => import('./games/bau-cua/BauCuaGameApp')),
+  'lo-to': lazy(() => import('./games/lo-to/LoToGameApp')),
+  'tien-len': lazy(() => import('./games/tien-len/TienLenGameApp')),
+  'xi-dach': lazy(() => import('./games/xi-dach/XiDachGameApp')),
+};
 
-const playUiSound = (id: 'uiClick' | 'panelOpen' | 'turnChime') => {
+const PORTAL_ROOM_ERRORS = {
+  vi: {
+    invalidRoom: 'Mã phòng không hợp lệ (gồm 6 ký tự chữ/số).',
+    unsupportedGame: 'Trò chơi trong phòng này chưa sẵn sàng.',
+    roomNotFound: 'Không tìm thấy phòng hoặc không thể kết nối máy chủ.',
+  },
+  en: {
+    invalidRoom: 'Invalid room code (must be 6 valid characters).',
+    unsupportedGame: 'The game in this room is not playable yet.',
+    roomNotFound: 'Room not found or unable to reach the server.',
+  },
+} as const;
+
+const playPortalUiSound = (id: 'uiClick' | 'panelOpen') => {
   soundEngine.play(id);
 };
 
-function computeCanHumanRollDice(
-  gameState: GameState | null,
-  isAnimating: boolean,
-  activePlayer: GameState['players'][number] | undefined,
-  onlineMode: boolean,
-  onlinePlayerId: string | null,
-  isBotTakeover: boolean,
-): boolean {
-  if (!gameState || !activePlayer || activePlayer.isBot || isAnimating) return false;
-  if (onlineMode && (activePlayer.id !== onlinePlayerId || isBotTakeover)) return false;
-  return getLegalCommandTypes(gameState, activePlayer.id).includes('ROLL_DICE');
+function loadInitialPortalMuted(): boolean {
+  const savedAudio = loadUserPreferences().audio;
+  if (savedAudio) {
+    soundEngine.setSfxVolume(savedAudio.sfxVolume);
+    soundEngine.setBgmVolume(savedAudio.bgmVolume);
+    soundEngine.setSfxMuted(savedAudio.sfxMuted);
+    soundEngine.setBgmMuted(savedAudio.bgmMuted);
+  }
+  return soundEngine.getAudioSettings().sfxMuted;
 }
 
-function isBoardPaused(
-  isPlaying: boolean,
-  gameState: GameState | null,
-  showSaveLoad: boolean,
-  showSettings: boolean,
-  hudModalOpen: boolean,
-): boolean {
-  if (showSaveLoad || showSettings) return true;
-  if (!isPlaying || !gameState) return false;
-  return hudModalOpen || gameState.phase === 'AUCTION' || gameState.phase === 'GAME_OVER';
+async function resolvePlayableRoom(
+  code: string,
+  language: 'vi' | 'en',
+): Promise<{ ok: true; gameId: string } | { ok: false; error: string }> {
+  const copy = PORTAL_ROOM_ERRORS[language];
+  try {
+    const preview = await new RemoteGameSession().getRoomPreview(code);
+    if (PLAYABLE_GAME_IDS.has(preview.gameId)) {
+      return { ok: true, gameId: preview.gameId };
+    }
+    return { ok: false, error: copy.unsupportedGame };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error && err.message ? err.message : copy.roomNotFound,
+    };
+  }
 }
 
-/** Root React composition shell mounting one persistent BoardCanvas under LobbyScreen or HudOverlay. */
+function PortalLoadingFallback({ language }: { language: 'vi' | 'en' }) {
+  return (
+    <div className="flex h-dvh w-dvw flex-col items-center justify-center bg-[#16110e] p-6 text-center text-amber-100">
+      <div className="game-panel flex items-center gap-3 rounded-2xl px-5 py-3.5 text-sm font-bold">
+        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-amber-400" />
+        <span>{UI_COPY[language].portalLoading}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Root multi-game portal shell that lazily loads individual games on demand. */
 export function App() {
-  useBotController();
+  const { route, navigate } = useAppRoute();
+  const [guestProfile, setGuestProfile] = useState<GuestProfile>(() => loadGuestProfile());
+  const [language, setLanguage] = useState<'vi' | 'en'>(
+    () => loadUserPreferences().language ?? 'vi',
+  );
+  const [sfxMuted, setSfxMuted] = useState<boolean>(() => loadInitialPortalMuted());
+  const [roomError, setRoomError] = useState<string | null>(null);
+  const [joiningRoom, setJoiningRoom] = useState(false);
 
-  const [initialRoomCode] = useState<string | undefined>(() => getInitialRoomCodeFromUrl());
-  const [lobbyMapId, setLobbyMapId] = useState<MapId>('vietnam');
-  const [showSaveLoad, setShowSaveLoad] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
-  const [hudModalOpen, setHudModalOpen] = useState(false);
-  const [highlightedTileIndices, setHighlightedTileIndices] = useState<number[]>([]);
-  const [diceRangeHighlights, setDiceRangeHighlights] = useState<{
-    danger: number[];
-    opportunity: number[];
-  }>({ danger: [], opportunity: [] });
+  const languageRef = useRef(language);
+  languageRef.current = language;
 
-  const screen = useGameStore((s) => s.screen);
-  const gameState = useGameStore((s) => s.gameState);
-  const hasSavedGame = useGameStore((s) => s.hasSavedGame);
-  const language = useGameStore((s) => s.language);
-  const quality = useGameStore((s) => s.quality);
-  const autoCamera = useGameStore((s) => s.autoCamera);
-  const selectedTileIndex = useGameStore((s) => s.selectedTileIndex);
-  const cameraOverride = useGameStore((s) => s.cameraOverride);
+  const handleChangeLanguage = useCallback((next: 'vi' | 'en') => {
+    setLanguage(next);
+    updateUserPreferences({ language: next });
+  }, []);
 
-  const onlineMode = useGameStore((s) => s.onlineMode);
-  const onlinePlayerId = useGameStore((s) => s.onlinePlayerId);
+  const handleToggleMute = useCallback(() => {
+    setSfxMuted((prev) => {
+      const next = !prev;
+      soundEngine.setMuted(next);
+      updateUserPreferences({ audio: soundEngine.getAudioSettings() });
+      return next;
+    });
+  }, []);
 
-  const startGame = useGameStore((s) => s.startGame);
-  const resumeSavedGame = useGameStore((s) => s.resumeSavedGame);
-  const dispatchCommand = useGameStore((s) => s.dispatchCommand);
-  const setExternalState = useGameStore((s) => s.setExternalState);
-  const setLanguage = useGameStore((s) => s.setLanguage);
-  const setQuality = useGameStore((s) => s.setQuality);
-  const selectTile = useGameStore((s) => s.selectTile);
-  const setCamera = useGameStore((s) => s.setCamera);
-
-  const isAnimating = useAnimationDirector((s) => s.isAnimating);
-
-  const onlineLobbyProps = useOnlineLobbyProps(initialRoomCode);
-  const onlineHudContext = useOnlineHudContext();
-
-  const lobbyPreviewState = useMemo(
-    () =>
-      createInitialState({
-        mapId: lobbyMapId,
-        seed: 2026,
-        players: LOBBY_PREVIEW_PLAYERS,
-        houseRules: DEFAULT_HOUSE_RULES,
-      }).state,
-    [lobbyMapId],
+  const handleUpdateGuestProfile = useCallback(
+    (patch: Partial<Pick<GuestProfile, 'name' | 'avatar' | 'color'>>) => {
+      setGuestProfile((prev) => saveGuestProfile({ ...prev, ...patch }));
+    },
+    [],
   );
 
-  const isPlaying = screen === 'playing' && gameState !== null;
-  const canvasState = isPlaying ? gameState : lobbyPreviewState;
-  const activePlayer = isPlaying ? gameState.players[gameState.activePlayerIndex] : undefined;
-  const canHumanRollDice = computeCanHumanRollDice(
-    isPlaying ? gameState : null,
-    isAnimating,
-    activePlayer,
-    onlineMode,
-    onlinePlayerId,
-    Boolean(onlineHudContext?.isBotTakeover),
+  const handleSelectGame = useCallback(
+    (gameId: string) => {
+      if (!PLAYABLE_GAME_IDS.has(gameId)) return;
+      setRoomError(null);
+      navigate({ kind: 'game', gameId });
+    },
+    [navigate],
   );
 
-  const statsGetterRef = useRef<() => PerfStats>(() => ({
-    drawCalls: 0,
-    triangles: 0,
-    geometries: 0,
-    textures: 0,
-  }));
-  const requestRenderRef = useRef<() => void>(() => {});
+  const handleJoinRoomCode = useCallback(
+    (rawCode: string) => {
+      const normalized = rawCode.trim().toUpperCase();
+      if (!RoomCodeSchema.safeParse(normalized).success) {
+        setRoomError(PORTAL_ROOM_ERRORS[languageRef.current].invalidRoom);
+        return;
+      }
+      setRoomError(null);
+      setJoiningRoom(true);
+      void resolvePlayableRoom(normalized, languageRef.current).then((res) => {
+        setJoiningRoom(false);
+        if (res.ok) {
+          navigate({ kind: 'game', gameId: res.gameId, roomCode: normalized });
+        } else {
+          setRoomError(res.error);
+        }
+      });
+    },
+    [navigate],
+  );
 
   useEffect(() => {
-    return registerBilDebugHarness({
-      onSetState: setExternalState,
-      onSetCamera: setCamera,
-      onSetQuality: setQuality,
-      onSetLanguage: setLanguage,
-      getPerfStats: () => statsGetterRef.current(),
-      requestRender: () => requestRenderRef.current(),
+    if (route.kind !== 'room') return;
+    let cancelled = false;
+    setRoomError(null);
+    setJoiningRoom(true);
+    void resolvePlayableRoom(route.roomCode, languageRef.current).then((res) => {
+      if (cancelled) return;
+      setJoiningRoom(false);
+      if (res.ok) {
+        navigate({ kind: 'game', gameId: res.gameId, roomCode: route.roomCode }, true);
+      } else {
+        setRoomError(res.error);
+        navigate({ kind: 'portal' }, true);
+      }
     });
-  }, [setExternalState, setCamera, setQuality, setLanguage]);
+    return () => {
+      cancelled = true;
+    };
+  }, [route, navigate]);
+
+  const ActiveGameComponent =
+    route.kind === 'game' && PLAYABLE_GAME_IDS.has(route.gameId)
+      ? (LAZY_GAMES[route.gameId] ?? null)
+      : null;
 
   return (
     <AppErrorBoundary>
-      <main className="relative h-dvh w-dvw overflow-hidden bg-[#16110e]">
-        <div className="fixed inset-0 z-0 h-dvh w-dvw">
-          <BoardCanvas
-            gameState={canvasState}
-            language={language}
-            quality={quality}
-            selectedTileIndex={isPlaying ? selectedTileIndex : null}
-            highlightedTileIndices={isPlaying ? highlightedTileIndices : EMPTY_HIGHLIGHTS}
-            dangerTileIndices={diceRangeHighlights.danger}
-            opportunityTileIndices={diceRangeHighlights.opportunity}
-            cameraOverride={isPlaying ? cameraOverride : null}
-            autoFollowCamera={autoCamera}
-            attractMode={!isPlaying}
-            canRollDice={canHumanRollDice}
-            onRollDice={() => {
-              if (activePlayer) {
-                dispatchCommand({ type: 'ROLL_DICE', playerId: activePlayer.id });
-              }
-            }}
-            paused={isBoardPaused(isPlaying, gameState, showSaveLoad, showSettings, hudModalOpen)}
-            onSelectTile={(idx) => {
-              if (isPlaying) selectTile(idx === selectedTileIndex ? null : idx);
-            }}
-            statsGetterRef={statsGetterRef}
-            requestRenderRef={requestRenderRef}
+      {ActiveGameComponent && route.kind === 'game' ? (
+        <Suspense fallback={<PortalLoadingFallback language={language} />}>
+          <ActiveGameComponent
+            initialRoomCode={route.roomCode}
+            guestProfile={guestProfile}
+            onBackToPortal={() => navigate({ kind: 'portal' })}
           />
-        </div>
-
-        {!isPlaying ? (
-          <div className="pointer-events-none absolute inset-0 z-20 overflow-y-auto">
-            <LobbyScreen
-              language={language}
-              quality={quality}
-              hasSavedGame={hasSavedGame}
-              initialMapId={lobbyMapId}
-              online={onlineLobbyProps}
-              onPreviewMapChange={setLobbyMapId}
-              onUiSound={playUiSound}
-              onChangeLanguage={setLanguage}
-              onChangeQuality={setQuality}
-              onStartGame={startGame}
-              onResumeGame={resumeSavedGame}
-              onOpenSaveLoad={() => setShowSaveLoad(true)}
-            />
-          </div>
-        ) : (
-          <AppHudLayer
-            gameState={gameState}
-            onlineHudContext={onlineHudContext}
-            onOpenSaveLoad={() => setShowSaveLoad(true)}
-            onOpenSettings={() => setShowSettings(true)}
-            onModalOpenChange={setHudModalOpen}
-            onHighlightTiles={setHighlightedTileIndices}
-            onDiceHighlightsChange={setDiceRangeHighlights}
-            onUiSound={playUiSound}
-          />
-        )}
-      </main>
-
-      <SaveLoadModalHost open={showSaveLoad} onClose={() => setShowSaveLoad(false)} />
-      <SettingsModalHost open={showSettings} onClose={() => setShowSettings(false)} />
+        </Suspense>
+      ) : (
+        <PortalScreen
+          language={language}
+          guestProfile={guestProfile}
+          games={PORTAL_GAME_CATALOG}
+          sfxMuted={sfxMuted}
+          roomError={roomError}
+          joiningRoom={joiningRoom}
+          onSelectGame={handleSelectGame}
+          onJoinRoomCode={handleJoinRoomCode}
+          onUpdateGuestProfile={handleUpdateGuestProfile}
+          onChangeLanguage={handleChangeLanguage}
+          onToggleMute={handleToggleMute}
+          onUiSound={playPortalUiSound}
+        />
+      )}
     </AppErrorBoundary>
   );
 }

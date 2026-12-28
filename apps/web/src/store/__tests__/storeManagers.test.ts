@@ -1,8 +1,15 @@
-import { createInitialState, type DomainEvent } from '@bil/engine';
-import type { UserPreferences } from '@bil/shared';
+import { createInitialState, DEFAULT_HOUSE_RULES, type DomainEvent } from '@bil/engine';
+import type { GenericRoomSnapshot } from '@bil/game-core';
+import { PLAYER_COLORS, type UserPreferences } from '@bil/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { deriveEventFeedback } from '../_internal/eventFeedback';
-import { loadUserPreferences, saveUserPreferences } from '../preferencesManager';
+import { toMonopolyRoomSnapshot } from '../_internal/onlineSlice';
+import { loadGuestProfile, saveGuestProfile } from '../guestProfileManager';
+import {
+  loadUserPreferences,
+  saveUserPreferences,
+  updateUserPreferences,
+} from '../preferencesManager';
 import {
   deleteSlot,
   exportSlotJson,
@@ -164,6 +171,78 @@ describe('preferencesManager', () => {
     expect(loaded.audio).toEqual(legacyAudio);
     expect(storage.getItem('bil:audio:v1')).toBeNull();
   });
+
+  it('merges partial preference updates without wiping unrelated keys', () => {
+    updateUserPreferences({ language: 'en' });
+    updateUserPreferences({
+      audio: { sfxVolume: 0.5, bgmVolume: 0.2, sfxMuted: true, bgmMuted: true },
+    });
+
+    expect(loadUserPreferences()).toEqual({
+      language: 'en',
+      audio: { sfxVolume: 0.5, bgmVolume: 0.2, sfxMuted: true, bgmMuted: true },
+    });
+  });
+});
+
+describe('guestProfileManager', () => {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  let storage: Storage;
+
+  beforeEach(() => {
+    storage = createMemoryStorage();
+    Object.defineProperty(globalThis, 'window', {
+      value: { localStorage: storage },
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  afterEach(() => {
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      delete (globalThis as { window?: unknown }).window;
+    }
+  });
+
+  it('creates and persists a default guest profile when missing or invalid', () => {
+    storage.setItem('bil_guest_profile_v1', JSON.stringify({ id: '', name: '' }));
+
+    const profile = loadGuestProfile();
+    expect(profile.id.length).toBeGreaterThan(0);
+    expect(profile.name).toBe('Minh');
+    expect(profile.avatar).toBe('tophat');
+    expect(profile.color).toBe(PLAYER_COLORS[0]);
+    expect(loadGuestProfile()).toEqual(profile);
+  });
+
+  it('trims and clamps name, validates avatar, and falls back empty color', () => {
+    const saved = saveGuestProfile({
+      id: 'guest-1',
+      name: '   ABCDEFGHIJKLMNOPQRSTUVWXYZ123456   ',
+      avatar: 'invalid-token' as never,
+      color: '   ',
+    });
+
+    expect(saved).toEqual({
+      id: 'guest-1',
+      name: 'ABCDEFGHIJKLMNOPQRSTUVWX',
+      avatar: 'tophat',
+      color: PLAYER_COLORS[0],
+    });
+    expect(loadGuestProfile()).toEqual(saved);
+
+    const blankName = saveGuestProfile({
+      id: 'guest-1',
+      name: '   ',
+      avatar: 'crown',
+      color: PLAYER_COLORS[2],
+    });
+    expect(blankName.name).toBe('Player');
+    expect(blankName.avatar).toBe('crown');
+    expect(blankName.color).toBe(PLAYER_COLORS[2]);
+  });
 });
 
 describe('deriveEventFeedback', () => {
@@ -216,5 +295,72 @@ describe('deriveEventFeedback', () => {
       'p1',
     );
     expect(turnEndFeedback.nextCard).toBeNull();
+  });
+});
+
+function buildGenericSnapshot(
+  gameConfig: unknown,
+  seatOverrides: Partial<GenericRoomSnapshot['seats'][number]> = {},
+): GenericRoomSnapshot {
+  const baseSeat: GenericRoomSnapshot['seats'][number] = {
+    seatIndex: 0,
+    playerId: 'p1',
+    name: 'Host',
+    avatar: 'car',
+    color: '#ef4444',
+    isBot: false,
+    connected: true,
+    isHost: true,
+    afkConsecutiveTurns: 0,
+    botTakeover: false,
+    ...seatOverrides,
+  };
+  return {
+    roomCode: 'ABCD23',
+    gameId: 'monopoly',
+    status: 'lobby',
+    turnTimerSeconds: 45,
+    gameConfig,
+    seats: [baseSeat],
+    spectatorCount: 0,
+    gameState: null,
+    turnDeadlineMs: null,
+    timerExtendedThisTurn: false,
+    version: 1,
+  };
+}
+
+describe('toMonopolyRoomSnapshot', () => {
+  it('maps valid gameConfig and avatar values into a Monopoly RoomSnapshot', () => {
+    const customRules = { ...DEFAULT_HOUSE_RULES, freeParkingJackpot: true, fastMode: true };
+    const adapted = toMonopolyRoomSnapshot(
+      buildGenericSnapshot({ mapId: 'international', houseRules: customRules }),
+    );
+
+    expect(adapted.mapId).toBe('international');
+    expect(adapted.houseRules).toEqual(customRules);
+    expect(adapted.seats[0]?.token).toBe('car');
+  });
+
+  it('falls back to default config and tophat token for invalid config or avatar', () => {
+    const adapted = toMonopolyRoomSnapshot(
+      buildGenericSnapshot(
+        { mapId: 'invalid-map' },
+        {
+          name: 'Guest',
+          avatar: 'unknown-piece',
+          color: '#10b981',
+          isHost: false,
+          afkConsecutiveTurns: 1,
+          botTakeover: true,
+        },
+      ),
+    );
+
+    expect(adapted.mapId).toBe('vietnam');
+    expect(adapted.houseRules).toEqual(DEFAULT_HOUSE_RULES);
+    expect(adapted.seats[0]?.token).toBe('tophat');
+    expect(adapted.seats[0]?.afkConsecutiveTurns).toBe(1);
+    expect(adapted.seats[0]?.botTakeover).toBe(true);
   });
 });

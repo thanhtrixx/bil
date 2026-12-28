@@ -1,12 +1,10 @@
-import {
-  applyCommand,
-  createInitialState,
-  type DomainEvent,
-  type GameCommand,
-  type GameState,
-  getActingPlayerId,
-  type RoomSeat,
-} from '@bil/engine';
+import type {
+  AnyGameDefinition,
+  BaseGameCommand,
+  BaseGameEvent,
+  GenericRoomSeat,
+  MatchSetup,
+} from '@bil/game-core';
 import {
   AFK_TAKEOVER_THRESHOLD,
   findSeat,
@@ -19,57 +17,57 @@ import {
 
 const EMOTE_WINDOW_MS = 5_000;
 const EMOTE_MAX_IN_WINDOW = 4;
-const FAST_RESPONSE_TIMER_CAP_SECONDS = 20;
 
-const MANAGEMENT_COMMANDS = new Set<GameCommand['type']>([
-  'BUILD_HOUSE',
-  'SELL_HOUSE',
-  'MORTGAGE_PROPERTY',
-  'UNMORTGAGE_PROPERTY',
-  'UPDATE_TRADE_PREFERENCES',
-]);
+function getActingKey(def: AnyGameDefinition, state: unknown): string {
+  return [...def.getActingPlayerIds(state)].sort().join('\0');
+}
 
-function computeNextDeadline(
+/** Compute the next authoritative turn deadline for human acting seats, or null if none apply. */
+export function computeNextDeadline(
   room: RoomInternalState,
-  state: GameState,
+  def: AnyGameDefinition,
+  state: unknown,
   nowMs: number,
 ): number | null {
-  if (state.phase === 'GAME_OVER') return null;
-  const actingId = getActingPlayerId(state);
-  if (!actingId) return null;
-  const seat = findSeat(room, actingId);
-  if (!seat || seat.isBot || seat.botTakeover) return null;
-  const isFastDecision = state.phase === 'AUCTION' || state.pendingTrade !== null;
-  const seconds = isFastDecision
-    ? Math.min(room.turnTimerSeconds, FAST_RESPONSE_TIMER_CAP_SECONDS)
+  if (def.isGameOver(state) !== null) return null;
+  const actingIds = def.getActingPlayerIds(state);
+  const hasHumanActor = actingIds.some((id) => {
+    const seat = findSeat(room, id);
+    return seat !== undefined && !seat.isBot && !seat.botTakeover;
+  });
+  if (!hasHumanActor) return null;
+
+  const policy = def.getTimerPolicy?.(state, room.gameConfig);
+  const seconds = policy
+    ? Math.min(room.turnTimerSeconds, policy.durationSeconds)
     : room.turnTimerSeconds;
   return nowMs + seconds * 1000;
 }
 
 function advanceRoomAfterCommand(
   room: RoomInternalState,
-  seats: RoomSeat[],
-  prevState: GameState,
-  nextState: GameState,
-  commandType: GameCommand['type'],
+  def: AnyGameDefinition,
+  seats: GenericRoomSeat[],
+  prevState: unknown,
+  nextState: unknown,
+  command: BaseGameCommand,
   nowMs: number,
 ): RoomInternalState {
-  const nextStatus = nextState.phase === 'GAME_OVER' ? 'finished' : 'playing';
-  const sameActor = getActingPlayerId(prevState) === getActingPlayerId(nextState);
-  const sameTurn = prevState.turnNumber === nextState.turnNumber;
+  const nextStatus = def.isGameOver(nextState) !== null ? 'finished' : 'playing';
+  const sameActors = getActingKey(def, prevState) === getActingKey(def, nextState);
+  const classification = def.classifyCommand?.(command) ?? 'turn-action';
   const preserveTimer =
-    sameActor &&
-    sameTurn &&
-    prevState.phase === nextState.phase &&
-    MANAGEMENT_COMMANDS.has(commandType) &&
-    room.turnDeadlineMs !== null;
+    classification !== 'turn-action' &&
+    sameActors &&
+    room.turnDeadlineMs !== null &&
+    nextStatus === 'playing';
 
   const nextRoomBase: RoomInternalState = {
     ...room,
     status: nextStatus,
     seats,
     gameState: nextState,
-    timerExtendedThisTurn: sameActor && sameTurn ? room.timerExtendedThisTurn : false,
+    timerExtendedThisTurn: preserveTimer ? room.timerExtendedThisTurn : false,
     version: room.version + 1,
     lastActivityMs: nowMs,
   };
@@ -77,42 +75,48 @@ function advanceRoomAfterCommand(
     ...nextRoomBase,
     turnDeadlineMs: preserveTimer
       ? room.turnDeadlineMs
-      : computeNextDeadline(nextRoomBase, nextState, nowMs),
+      : computeNextDeadline(nextRoomBase, def, nextState, nowMs),
   };
 }
 
-/** Start the Monopoly match from the lobby (host only, requires >= 2 seats). */
+/** Start a match from the lobby using the active GameDefinition plugin (host only). */
 export function startGame(
   room: RoomInternalState,
+  def: AnyGameDefinition,
   actorId: string,
   nowMs: number,
-): RoomActionResult<{ events: DomainEvent[] }> {
+): RoomActionResult<{ events: readonly BaseGameEvent[] }> {
   const err = requireHostLobby(room, actorId);
   if (err) return err;
-  if (room.seats.length < 2) {
-    return { ok: false, code: 'NOT_ENOUGH_PLAYERS', message: 'At least 2 seats are required.' };
+  if (room.seats.length < def.capabilities.minPlayers) {
+    return {
+      ok: false,
+      code: 'NOT_ENOUGH_PLAYERS',
+      message: `At least ${def.capabilities.minPlayers} seats are required.`,
+    };
   }
 
-  const { state, events } = createInitialState({
-    mapId: room.mapId,
+  const setup: MatchSetup = {
     seed: generateCryptoSeed(),
-    houseRules: room.houseRules,
+    config: room.gameConfig,
     players: room.seats.map((s) => ({
       id: s.playerId,
       name: s.name,
       isBot: s.isBot,
       personality: s.personality,
-      token: s.token,
       color: s.color,
+      avatar: s.avatar,
+      teamId: s.teamId,
     })),
-  });
+  };
+  const { state, events } = def.createInitialState(setup);
+  const turnDeadlineMs = computeNextDeadline(room, def, state, nowMs);
 
-  const turnDeadlineMs = computeNextDeadline(room, state, nowMs);
   return {
     ok: true,
     room: {
       ...room,
-      status: 'playing',
+      status: def.isGameOver(state) !== null ? 'finished' : 'playing',
       gameState: state,
       turnDeadlineMs,
       timerExtendedThisTurn: false,
@@ -123,16 +127,22 @@ export function startGame(
   };
 }
 
-/** Validate sender authorization and apply a GameCommand to the active match. */
+/** Validate sender authorization and command schema, then apply it via GameDefinition.applyCommand. */
 export function dispatchPlayerCommand(
   room: RoomInternalState,
+  def: AnyGameDefinition,
   senderId: string,
-  command: GameCommand,
+  rawCommand: unknown,
   nowMs: number,
-): RoomActionResult<{ events: DomainEvent[]; gameState: GameState }> {
-  if (room.status !== 'playing' || !room.gameState) {
+): RoomActionResult<{ events: readonly BaseGameEvent[]; gameState: unknown }> {
+  if (room.status !== 'playing' || room.gameState === null) {
     return { ok: false, code: 'NOT_PLAYING', message: 'Game is not in progress.' };
   }
+  const parsed = def.commandSchema.safeParse(rawCommand);
+  if (!parsed.success) {
+    return { ok: false, code: 'COMMAND_REJECTED', message: parsed.error.message };
+  }
+  const command = parsed.data as BaseGameCommand;
   if (senderId !== command.playerId) {
     return { ok: false, code: 'FORBIDDEN', message: 'Cannot act on behalf of another player.' };
   }
@@ -141,7 +151,7 @@ export function dispatchPlayerCommand(
     return { ok: false, code: 'BOT_TAKEOVER_ACTIVE', message: 'Resume control before acting.' };
   }
 
-  const result = applyCommand(room.gameState, command);
+  const result = def.applyCommand(room.gameState, command, { nowMs });
   if (!result.ok) {
     return { ok: false, code: 'COMMAND_REJECTED', message: result.error };
   }
@@ -151,7 +161,7 @@ export function dispatchPlayerCommand(
   );
   return {
     ok: true,
-    room: advanceRoomAfterCommand(room, seats, room.gameState, result.state, command.type, nowMs),
+    room: advanceRoomAfterCommand(room, def, seats, room.gameState, result.state, command, nowMs),
     events: result.events,
     gameState: result.state,
   };
@@ -160,15 +170,20 @@ export function dispatchPlayerCommand(
 /** Apply an automated bot or timeout command during alarm() execution. */
 export function applyAutomatedCommand(
   room: RoomInternalState,
+  def: AnyGameDefinition,
   actingId: string,
-  command: GameCommand,
+  command: BaseGameCommand,
   isTimeout: boolean,
   nowMs: number,
-): RoomActionResult<{ events: DomainEvent[]; gameState: GameState; takeoverTriggered: boolean }> {
-  if (!room.gameState) {
+): RoomActionResult<{
+  events: readonly BaseGameEvent[];
+  gameState: unknown;
+  takeoverTriggered: boolean;
+}> {
+  if (room.gameState === null) {
     return { ok: false, code: 'NOT_PLAYING', message: 'No active gameState.' };
   }
-  const result = applyCommand(room.gameState, command);
+  const result = def.applyCommand(room.gameState, command, { nowMs });
   if (!result.ok) {
     return { ok: false, code: 'COMMAND_REJECTED', message: result.error };
   }
@@ -184,7 +199,7 @@ export function applyAutomatedCommand(
 
   return {
     ok: true,
-    room: advanceRoomAfterCommand(room, seats, room.gameState, result.state, command.type, nowMs),
+    room: advanceRoomAfterCommand(room, def, seats, room.gameState, result.state, command, nowMs),
     events: result.events,
     gameState: result.state,
     takeoverTriggered,
@@ -194,10 +209,11 @@ export function applyAutomatedCommand(
 /** Restore human control for a seat currently under AFK botTakeover. */
 export function resumeControl(
   room: RoomInternalState,
+  def: AnyGameDefinition,
   playerId: string,
   nowMs: number,
 ): RoomActionResult {
-  if (room.status !== 'playing' || !room.gameState) {
+  if (room.status !== 'playing' || room.gameState === null) {
     return { ok: false, code: 'NOT_PLAYING', message: 'Game is not in progress.' };
   }
   const seat = findSeat(room, playerId);
@@ -211,9 +227,8 @@ export function resumeControl(
   const seats = room.seats.map((s) =>
     s.playerId === playerId ? { ...s, botTakeover: false, afkConsecutiveTurns: 0 } : s,
   );
-  const actingId = getActingPlayerId(room.gameState);
-  const turnDeadlineMs =
-    actingId === playerId ? nowMs + room.turnTimerSeconds * 1000 : room.turnDeadlineMs;
+  const isActing = def.getActingPlayerIds(room.gameState).includes(playerId);
+  const turnDeadlineMs = isActing ? nowMs + room.turnTimerSeconds * 1000 : room.turnDeadlineMs;
 
   return {
     ok: true,
@@ -221,24 +236,32 @@ export function resumeControl(
       ...room,
       seats,
       turnDeadlineMs,
-      timerExtendedThisTurn: actingId === playerId ? false : room.timerExtendedThisTurn,
+      timerExtendedThisTurn: isActing ? false : room.timerExtendedThisTurn,
       version: room.version + 1,
       lastActivityMs: nowMs,
     },
   };
 }
 
-/** Extend the active turn deadline by +15s once per turn for the acting player. */
+/** Extend the active turn deadline by +15s once per turn when permitted by game TimerPolicy. */
 export function extendTurnTimer(
   room: RoomInternalState,
+  def: AnyGameDefinition,
   playerId: string,
   nowMs: number,
 ): RoomActionResult {
-  if (room.status !== 'playing' || !room.gameState || room.turnDeadlineMs === null) {
+  if (room.status !== 'playing' || room.gameState === null || room.turnDeadlineMs === null) {
     return { ok: false, code: 'NOT_PLAYING', message: 'No active turn timer.' };
   }
-  if (getActingPlayerId(room.gameState) !== playerId) {
-    return { ok: false, code: 'NOT_ACTING_PLAYER', message: 'Only the acting player can extend.' };
+  if (!def.getActingPlayerIds(room.gameState).includes(playerId)) {
+    return { ok: false, code: 'NOT_ACTING_PLAYER', message: 'Only an acting player can extend.' };
+  }
+  if (def.getTimerPolicy?.(room.gameState, room.gameConfig)?.allowExtend === false) {
+    return {
+      ok: false,
+      code: 'EXTEND_DISABLED',
+      message: 'Timer extension is not allowed in this phase.',
+    };
   }
   if (room.timerExtendedThisTurn) {
     return { ok: false, code: 'ALREADY_EXTENDED', message: 'Timer already extended this turn.' };

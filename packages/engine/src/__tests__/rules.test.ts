@@ -3,7 +3,6 @@ import {
   analyzeDebtLiquidation,
   applyCommand,
   assertGameInvariants,
-  ClientWsMessageSchema,
   type ColorGroup,
   calculateNetWorth,
   calculateRent,
@@ -30,7 +29,6 @@ import {
   redactStateForClient,
   resolveBotOnlyAuction,
   resolveTileLanding,
-  ServerWsMessageSchema,
   type TradeOffer,
 } from '../index';
 
@@ -1094,19 +1092,5 @@ describe('Monopoly Engine Rules', () => {
     expect(redacted.chanceDeck).toEqual([]);
     expect(redacted.chestDeck).toEqual([]);
     expect(() => GameStateSchema.parse(redacted)).not.toThrow();
-
-    // WS schema roundtrip
-    const clientMsg = ClientWsMessageSchema.parse({
-      type: 'DISPATCH_COMMAND',
-      command: { type: 'ROLL_DICE', playerId: 'p1' },
-      clientSeq: 1,
-    });
-    expect(clientMsg.type).toBe('DISPATCH_COMMAND');
-    const serverMsg = ServerWsMessageSchema.parse({
-      type: 'EMOTE_BROADCAST',
-      playerId: 'p1',
-      emoteId: 'gg',
-    });
-    expect(serverMsg.type).toBe('EMOTE_BROADCAST');
   });
 });

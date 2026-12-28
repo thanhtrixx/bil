@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import type { useAnimationDirector } from '../../director/animationDirector';
+import { writePoseInstanceMatrix } from '../../tabletop/tabletopInstanceUtils';
+import {
+  computeBurstRingTransform,
+  computeCoinArcInstance,
+  computeConfettiInstance,
+  TABLETOP_CONFETTI_PALETTE,
+} from '../../tabletop/tabletopVfxMath';
 import { getTileTransform, TILE_SURFACE_Y } from '../boardLayout';
 
 export const MAX_COINS = 36;
@@ -18,8 +25,6 @@ export interface EffectsFrameRefs {
   cardFrontMat: THREE.MeshStandardMaterial | null;
   jailBars: THREE.Group | null;
 }
-
-const CONFETTI_PALETTE = ['#facc15', '#ef4444', '#3b82f6', '#22c55e', '#ec4899'] as const;
 
 function getWorldAnchor(tile: number | 'center'): [number, number, number] {
   if (tile === 'center') return [0, TILE_SURFACE_Y + 0.35, 0];
@@ -68,13 +73,13 @@ function updateBurstRing(
     return;
   }
 
-  const t = Math.min(1, latest.age / latest.duration);
+  const xf = computeBurstRingTransform(latest.age, latest.duration);
   const tile = getTileTransform(latest.tileIndex);
   ring.visible = true;
-  ring.position.set(tile.position[0], TILE_SURFACE_Y + 0.08 + t * 0.55, tile.position[2]);
-  ring.scale.setScalar(0.5 + t * 1.1);
+  ring.position.set(tile.position[0], TILE_SURFACE_Y + xf.yOffset, tile.position[2]);
+  ring.scale.setScalar(xf.scale);
   ringMat.color.set(latest.color);
-  ringMat.opacity = (1 - t) * 0.85;
+  ringMat.opacity = xf.opacity;
 }
 
 function writeArcCoins(
@@ -86,23 +91,19 @@ function writeArcCoins(
 ): number {
   const pFrom = getWorldAnchor(arc.fromTile);
   const pTo = getWorldAnchor(arc.toTile);
-  const baseT = Math.min(1, arc.age / arc.duration);
   let coinIdx = startIdx;
 
   for (let i = 0; i < arc.count && coinIdx < MAX_COINS; i++) {
-    const stagger = i * 0.07;
-    const localT = THREE.MathUtils.clamp((baseT - stagger) / (1 - stagger * 0.5), 0, 1);
-    if (localT <= 0 || localT >= 1) continue;
-
-    const x = THREE.MathUtils.lerp(pFrom[0], pTo[0], localT);
-    const z = THREE.MathUtils.lerp(pFrom[2], pTo[2], localT);
-    const y = THREE.MathUtils.lerp(pFrom[1], pTo[1], localT) + Math.sin(localT * Math.PI) * 1.65;
-
-    dummy.position.set(x, y, z);
-    dummy.rotation.set(Math.PI / 2, elapsedTime * 8 + i, localT * Math.PI * 2);
-    dummy.scale.setScalar(1);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(coinIdx++, dummy.matrix);
+    const pose = computeCoinArcInstance({
+      from: pFrom,
+      to: pTo,
+      age: arc.age,
+      duration: arc.duration,
+      index: i,
+      elapsedTime,
+    });
+    if (!pose) continue;
+    writePoseInstanceMatrix(mesh, coinIdx++, pose.position, pose.rotation, pose.scale, dummy);
   }
   return coinIdx;
 }
@@ -184,27 +185,22 @@ function writeBurstConfetti(
   colorObj: THREE.Color,
 ): number {
   const origin = getWorldAnchor(burst.tileIndex);
-  const t = Math.min(1, burst.age / burst.duration);
   const perBurst = 24;
   let cIdx = startIdx;
 
   for (let i = 0; i < perBurst && cIdx < MAX_CONFETTI; i++) {
-    const ang = ((burst.seed + i * 137.5) % 360) * (Math.PI / 180);
-    const speed = 0.8 + ((i * 19) % 10) * 0.12;
-    const vx = Math.cos(ang) * speed;
-    const vz = Math.sin(ang) * speed;
-    const vy = 2.4 + ((i * 7) % 5) * 0.25;
+    const pose = computeConfettiInstance({
+      origin,
+      age: burst.age,
+      duration: burst.duration,
+      index: i,
+      seed: burst.seed,
+      surfaceY: TILE_SURFACE_Y,
+      paletteSize: TABLETOP_CONFETTI_PALETTE.length,
+    });
 
-    const x = origin[0] + vx * t;
-    const z = origin[2] + vz * t;
-    const y = Math.max(TILE_SURFACE_Y + 0.02, origin[1] + vy * t - 2.2 * t * t);
-
-    dummy.position.set(x, y, z);
-    dummy.rotation.set(t * 7 + i, t * 5 + i, t * 6);
-    dummy.scale.setScalar(1 - t * 0.4);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(cIdx, dummy.matrix);
-    colorObj.set(CONFETTI_PALETTE[i % CONFETTI_PALETTE.length]!);
+    writePoseInstanceMatrix(mesh, cIdx, pose.position, pose.rotation, pose.scale, dummy);
+    colorObj.set(TABLETOP_CONFETTI_PALETTE[pose.paletteIndex]!);
     mesh.setColorAt(cIdx, colorObj);
     cIdx++;
   }

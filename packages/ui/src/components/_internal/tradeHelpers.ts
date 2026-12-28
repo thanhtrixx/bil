@@ -1,4 +1,5 @@
 import { type BoardConfig, type GameState, groupHasAnyHouses, type TradeOffer } from '@bil/engine';
+import { clamp } from '@bil/shared';
 import type { TradePrefill } from '../../types';
 
 export interface TradeDraftState {
@@ -41,7 +42,7 @@ export function partitionOwnerTiles(
 }
 
 function clampInt(value: number | undefined, max: number): number {
-  return Math.max(0, Math.min(max, Math.floor(value ?? 0)));
+  return clamp(Math.floor(value ?? 0), 0, max);
 }
 
 function filterAllowedTiles(indices: number[] | undefined, allowed: number[]): number[] {

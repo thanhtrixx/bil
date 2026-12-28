@@ -2,7 +2,7 @@ import type { Language, PlayerState } from '@bil/engine';
 import { ONLINE_EMOTES, type OnlineEmoteId, type RoomConnectionStatus } from '@bil/shared';
 import { useEffect, useState } from 'react';
 import { useT } from '../../i18n/translations';
-import { GameButton, GameIcon, TokenIcon } from '../../primitives';
+import { GameButton, GameIcon, PlayerMedallion, TokenIcon } from '../../primitives';
 import type { OnlineHudContext } from '../../types';
 
 /** Live 1-second turn countdown badge with optional +15s extend button for the acting player. */
@@ -203,12 +203,7 @@ export function PassAndPlayGatePrompt({
       data-testid="pass-and-play-gate"
       className="game-panel pointer-events-auto mx-auto flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-amber-400/80 px-4 py-2.5 shadow-xl"
     >
-      <span
-        className="flex h-7 w-7 items-center justify-center rounded-full border border-amber-100/60 text-white"
-        style={{ backgroundColor: player.color }}
-      >
-        <TokenIcon token={player.token} className="h-4 w-4" />
-      </span>
+      <PlayerMedallion player={player} size="md" className="border-amber-100/60" />
       <span className="game-font-display text-sm font-extrabold text-amber-100">
         {t.passAndPlayTitle}: <span className="text-amber-300">{player.name}</span>
       </span>

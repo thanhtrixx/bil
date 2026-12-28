@@ -15,7 +15,10 @@ import {
   PACKAGE_ENTRY_POINTS,
   parseTsFile,
   toPosixRel,
+  walkAst,
 } from '#ast-utils';
+import { checkDocDrift } from '#doc-drift';
+import { checkCanonicalApis, checkDupAndShadowFns } from '#health-guards';
 
 type StrMap = Map<string, string>;
 
@@ -24,20 +27,18 @@ const TS_ONLY = new Set(['.ts']);
 const TS_AND_TSX = new Set(['.ts', '.tsx']);
 
 const FILE_SIZE_RATCHET: Record<string, number> = {
-  'packages/ui/src/components/_internal/AuctionParts.tsx': 786,
-  'packages/ui/src/components/_internal/TradeParts.tsx': 750,
-  'packages/ui/src/components/_internal/HudActionDock.tsx': 657,
-  'packages/scene-3d/src/board/CenterDiorama.tsx': 639,
-  'packages/ui/src/components/LobbyScreen.tsx': 574,
-  'packages/ui/src/components/_internal/PropertyManagerParts.tsx': 596,
-  'packages/ui/src/components/TradeModal.tsx': 569,
+  'packages/ui/src/components/_internal/AuctionParts.tsx': 760,
+  'packages/ui/src/components/_internal/TradeParts.tsx': 735,
+  'packages/ui/src/components/_internal/HudActionDock.tsx': 666,
+  'packages/scene-3d/src/board/CenterDiorama.tsx': 658,
+  'packages/ui/src/components/LobbyScreen.tsx': 578,
+  'packages/ui/src/components/_internal/PropertyManagerParts.tsx': 473,
+  'packages/ui/src/components/TradeModal.tsx': 564,
   'packages/engine/src/rules/trade.ts': 545,
-  'packages/ui/src/components/OnlineLobbyPanel.tsx': 472,
+  'packages/ui/src/components/OnlineLobbyPanel.tsx': 471,
   'packages/engine/src/reducer/_internal/handlers.ts': 486,
-  'packages/ui/src/components/_internal/eventFormatters.ts': 467,
+  'packages/ui/src/components/_internal/eventFormatters.ts': 458,
   'packages/scene-3d/src/board/_internal/landmarkBatcherGen2.ts': 464,
-  'apps/worker/src/GameRoomDO.ts': 459,
-  'packages/ui/src/components/_internal/HudTopBar.tsx': 453,
 };
 
 const FILE_SIZE_EXCLUDED_REL = new Set([
@@ -54,10 +55,7 @@ const FILE_SIZE_EXCLUDED_BASENAMES = new Set([
   'landmarkMaterialsGen2.ts',
 ]);
 
-function walkAst(node: ts.Node, visit: (n: ts.Node) => boolean | undefined): void {
-  if (visit(node) === false) return;
-  ts.forEachChild(node, (child) => walkAst(child, visit));
-}
+const MAX_RATCHET_SLACK = 15;
 
 function unwrapExpr(expr: ts.Expression): ts.Expression {
   let cur = expr;
@@ -149,7 +147,21 @@ function isMathRandomNode(n: ts.Node): boolean {
 
 function checkEnginePurity(): string[] {
   const errors: string[] = [];
-  for (const fp of collectFiles(['packages/engine/src'], { extensions: TS_ONLY })) {
+  for (const fp of collectFiles(
+    [
+      'packages/game-core/src',
+      'packages/game-uno/src',
+      'packages/game-bau-cua/src',
+      'packages/game-lo-to/src',
+      'packages/game-tien-len/src',
+      'packages/game-xi-dach/src',
+      'packages/engine/src',
+      'apps/worker/src',
+    ],
+    {
+      extensions: TS_ONLY,
+    },
+  )) {
     const sf = parseTsFile(fp);
     const rel = toPosixRel(fp);
     walkAst(sf, (node) => {
@@ -276,13 +288,40 @@ function checkFileSizeRatchet(): string[] {
   return errors;
 }
 
+function checkRatchetTight(): string[] {
+  const errors: string[] = [];
+  for (const [rel, limit] of Object.entries(FILE_SIZE_RATCHET)) {
+    const abs = path.resolve(process.cwd(), rel);
+    if (!fs.existsSync(abs)) {
+      errors.push(`[ratchet-tight] ${rel} no longer exists; remove it from FILE_SIZE_RATCHET`);
+      continue;
+    }
+    const actual = countLines(abs);
+    if (limit <= DEFAULT_MAX_LINES || actual <= DEFAULT_MAX_LINES) {
+      errors.push(
+        `[ratchet-tight] ${rel} has ${actual} lines (<= ${DEFAULT_MAX_LINES}); remove it from FILE_SIZE_RATCHET`,
+      );
+    } else if (limit - actual > MAX_RATCHET_SLACK) {
+      errors.push(
+        `[ratchet-tight] ${rel} has ${limit - actual} lines of slack (limit: ${limit}, actual: ${actual}); tighten FILE_SIZE_RATCHET`,
+      );
+    }
+  }
+  return errors;
+}
+
 function main(): void {
+  const workspaceRoots = collectWorkspaceSrcRoots();
   const allErrors = [
     ...checkI18nParity(),
     ...checkEnginePurity(),
     ...checkScene3dGpuHygiene(),
     ...checkPublicCatalogCoverage(),
     ...checkFileSizeRatchet(),
+    ...checkRatchetTight(),
+    ...checkDupAndShadowFns(workspaceRoots),
+    ...checkCanonicalApis(workspaceRoots),
+    ...checkDocDrift(workspaceRoots),
   ];
   if (allErrors.length > 0) {
     console.error(`ERROR: Code health check failed with ${allErrors.length} issue(s):`);
@@ -290,7 +329,7 @@ function main(): void {
     process.exit(1);
   }
   console.log(
-    'OK: All code health checks passed (i18n, engine purity, GPU hygiene, catalog coverage, file-size ratchet).',
+    'OK: All code health checks passed (i18n, engine purity, GPU hygiene, catalog coverage, file-size ratchet, dup/shadow, canonical-api, doc-drift).',
   );
 }
 

@@ -1,3 +1,4 @@
+import { clamp } from '@bil/shared';
 import type { BoardConfig, GameState, PropertyOwnership, StreetTileConfig } from '../types';
 import { getOwnership, getTile, hasMonopoly } from './helpers';
 
@@ -35,7 +36,7 @@ function calculateStationRent(
   override: RentOverride,
 ): number {
   const ownedCount = countOwnedByKind(state, board, ownerId, 'station');
-  const idx = Math.max(0, Math.min(3, ownedCount - 1));
+  const idx = clamp(ownedCount - 1, 0, 3);
   const baseRent = rents[idx] ?? 25;
   return override?.mode === 'station_double' ? baseRent * override.multiplier : baseRent;
 }

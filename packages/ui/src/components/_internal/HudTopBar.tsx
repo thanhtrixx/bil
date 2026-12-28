@@ -14,7 +14,7 @@ import {
 import { type AnimationSpeed, formatMoney } from '@bil/shared';
 import type { ReactNode } from 'react';
 import { useT } from '../../i18n/translations';
-import { GameIcon, TokenIcon } from '../../primitives';
+import { GameIcon, PlayerMedallion } from '../../primitives';
 import { AnimatedNumber } from '../AnimatedNumber';
 
 type HudUiSound = 'uiClick' | 'panelOpen';
@@ -27,22 +27,6 @@ function getPlaqueStateClass(bankrupt: boolean, isTurn: boolean): string {
     return '-translate-y-0.5 border-amber-400/90 ring-1 ring-amber-300/60 shadow-lg shadow-amber-500/20';
   }
   return 'border-amber-200/25 hover:border-amber-300/60';
-}
-
-function PlayerMedallion({ player }: { player: PlayerState }) {
-  return (
-    <span
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-amber-100/60 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.45),0_2px_4px_rgba(0,0,0,0.5)]"
-      style={{
-        background: `radial-gradient(circle at 32% 28%, ${player.color} 0%, ${player.color}cc 64%, #1a120d 100%)`,
-      }}
-    >
-      <TokenIcon
-        token={player.token}
-        className="h-3.5 w-3.5 drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]"
-      />
-    </span>
-  );
 }
 
 function PlayerGroupPips({
@@ -131,7 +115,7 @@ function PlayerPlaque({
 
       <div className="flex w-full items-center justify-between gap-1.5">
         <span className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-amber-50">
-          <PlayerMedallion player={player} />
+          <PlayerMedallion player={player} size="sm" variant="glossy" />
           <span className="truncate">{player.name}</span>
         </span>
         {player.inJail && (

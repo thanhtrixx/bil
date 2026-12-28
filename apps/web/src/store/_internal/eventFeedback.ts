@@ -1,7 +1,12 @@
 import type { DomainEvent, GameState, Language } from '@bil/engine';
 import { getBoardConfig } from '@bil/engine';
 import { formatMoney } from '@bil/shared';
-import { type ActiveBanner, type ActiveCardOverlay, UI_COPY } from '@bil/ui';
+import {
+  type ActiveBanner,
+  type ActiveCardOverlay,
+  translateTradeRejectReason,
+  UI_COPY,
+} from '@bil/ui';
 
 export type BotChatterMood = 'buy' | 'auction' | 'build' | 'jail' | 'trade' | 'rent';
 
@@ -19,39 +24,28 @@ type BannerPayload = NonNullable<EventFeedback['banner']>;
 type BannerContext = { lang: Language; currencySymbol: string };
 type BannerBuilder = (ev: never, ctx: BannerContext) => BannerPayload | null;
 
-const TRADE_REJECT_REASON_KEY = {
-  low_value: 'tradeRejectReasonLowValue',
-  protects_monopoly: 'tradeRejectReasonMonopoly',
-  not_for_sale: 'tradeRejectReasonNotForSale',
-  muted_proposer: 'tradeRejectReasonMuted',
-} as const;
-
-function localize(lang: Language, vi: string, en: string): string {
-  return lang === 'vi' ? vi : en;
-}
-
 const BANNER_HANDLERS: Partial<Record<DomainEvent['type'], BannerBuilder>> = {
   DICE_ROLLED: (ev: Extract<DomainEvent, { type: 'DICE_ROLLED' }>, { lang }) =>
     ev.isDoubles
       ? {
           kind: 'doubles',
-          text: localize(lang, '🎲 Tung Đôi! Thêm 1 lượt', '🎲 Doubles! Roll Again'),
+          text: UI_COPY[lang].doublesBanner,
           tone: 'amber',
         }
       : null,
   MONOPOLY_COMPLETED: (_ev, { lang }) => ({
     kind: 'monopoly',
-    text: localize(lang, '👑 Độc Quyền Cụm Màu!', '👑 Color Monopoly Completed!'),
+    text: UI_COPY[lang].monopolyBanner,
     tone: 'emerald',
   }),
   SENT_TO_JAIL: (_ev, { lang }) => ({
     kind: 'jail',
-    text: localize(lang, '🔒 Vào Tù!', '🔒 Sent to Jail!'),
+    text: UI_COPY[lang].sentToJailBanner,
     tone: 'rose',
   }),
   RELEASED_FROM_JAIL: (_ev, { lang }) => ({
     kind: 'released',
-    text: localize(lang, '🔓 Đã Ra Tù!', '🔓 Released from Jail!'),
+    text: UI_COPY[lang].releasedFromJailBanner,
     tone: 'sky',
   }),
   FREE_PARKING_COLLECTED: (
@@ -59,7 +53,7 @@ const BANNER_HANDLERS: Partial<Record<DomainEvent['type'], BannerBuilder>> = {
     { lang, currencySymbol },
   ) => ({
     kind: 'freeParking',
-    text: `${localize(lang, '🅿️ Quỹ Bãi Đỗ', '🅿️ Free Parking')} ${formatMoney(ev.amount, currencySymbol, { signed: true })}`,
+    text: `${UI_COPY[lang].freeParkingBanner} ${formatMoney(ev.amount, currencySymbol, { signed: true })}`,
     tone: 'emerald',
   }),
   TRADE_ACCEPTED: (_ev, { lang }) => ({
@@ -68,14 +62,10 @@ const BANNER_HANDLERS: Partial<Record<DomainEvent['type'], BannerBuilder>> = {
     tone: 'emerald',
   }),
   TRADE_REJECTED: (ev: Extract<DomainEvent, { type: 'TRADE_REJECTED' }>, { lang }) => {
-    const t = UI_COPY[lang];
-    const key =
-      ev.reason && ev.reason in TRADE_REJECT_REASON_KEY
-        ? TRADE_REJECT_REASON_KEY[ev.reason as keyof typeof TRADE_REJECT_REASON_KEY]
-        : null;
+    const reasonText = translateTradeRejectReason(ev.reason, lang);
     return {
       kind: 'jail',
-      text: `${t.tradeRejectedBanner}${key ? ` (${t[key]})` : ''}`,
+      text: `${UI_COPY[lang].tradeRejectedBanner}${reasonText ? ` (${reasonText})` : ''}`,
       tone: 'rose',
     };
   },

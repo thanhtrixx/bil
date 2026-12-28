@@ -1,0 +1,133 @@
+import type { PortalGameEntry } from '@bil/ui';
+
+/** Ordered catalog of playable and upcoming games rendered on the BIL multi-game portal. */
+export const PORTAL_GAME_CATALOG: readonly PortalGameEntry[] = [
+  {
+    id: 'monopoly',
+    title: { vi: 'Cờ Tỉ Phú 3D', en: 'BIL 3D Monopoly' },
+    tagline: {
+      vi: 'Mua đất, xây khách sạn và thống trị bàn cờ mô hình thu nhỏ 3D.',
+      en: 'Buy land, build hotels, and dominate the stylized 3D tabletop board.',
+    },
+    emoji: '🎲',
+    accent: '#f59e0b',
+    categories: ['featured', 'strategy'],
+    minPlayers: 2,
+    maxPlayers: 6,
+    status: 'playable',
+    badge: { vi: '3D', en: '3D' },
+  },
+  {
+    id: 'uno',
+    title: { vi: 'UNO Cổ Điển', en: 'Classic UNO' },
+    tagline: {
+      vi: 'Đánh bài đổi màu, chồng lá phạt và hô UNO đúng lúc cùng bạn bè.',
+      en: 'Match colors, stack draw penalties, and call UNO before anyone else.',
+    },
+    emoji: '🃏',
+    accent: '#ef4444',
+    categories: ['featured', 'card'],
+    minPlayers: 2,
+    maxPlayers: 8,
+    status: 'playable',
+    badge: { vi: 'Mới', en: 'New' },
+  },
+  {
+    id: 'bau-cua',
+    title: { vi: 'Bầu Cua Tôm Cá', en: 'Bau Cua Tom Ca' },
+    tagline: {
+      vi: 'Không khí Tết rộn ràng với chén xóc 3 xúc xắc dân gian Việt Nam.',
+      en: 'Festive Vietnamese Tet dice game with classic gourd-crab-shrimp bets.',
+    },
+    emoji: '🦀',
+    accent: '#10b981',
+    categories: ['featured', 'tet'],
+    minPlayers: 2,
+    maxPlayers: 12,
+    status: 'playable',
+    badge: { vi: 'Tết', en: 'Tet' },
+  },
+  {
+    id: 'lo-to',
+    title: { vi: 'Lô Tô Hội Xuân', en: 'Vietnamese Lo To' },
+    tagline: {
+      vi: 'Dò số rộn rã, hô Kinh đầu tiên để rinh thưởng ngày xuân tụ họp.',
+      en: 'Call out lucky numbers and shout Kinh first in this lively party game.',
+    },
+    emoji: '🎱',
+    accent: '#ec4899',
+    categories: ['tet', 'card'],
+    minPlayers: 2,
+    maxPlayers: 20,
+    status: 'playable',
+    badge: { vi: 'Tết', en: 'Tet' },
+  },
+  {
+    id: 'tien-len',
+    title: { vi: 'Tiến Lên Miền Nam', en: 'Tien Len' },
+    tagline: {
+      vi: 'Chặt heo, tới trắng và so tài đánh bài tốc độ cùng 4 người chơi.',
+      en: 'Fast-paced 4-player shedding card classic with bombs and instant wins.',
+    },
+    emoji: '♠️',
+    accent: '#3b82f6',
+    categories: ['featured', 'tet', 'card'],
+    minPlayers: 2,
+    maxPlayers: 4,
+    status: 'playable',
+    badge: { vi: 'Tết', en: 'Tet' },
+  },
+  {
+    id: 'xi-dach',
+    title: { vi: 'Xì Dách Tết', en: 'Vietnamese Blackjack' },
+    tagline: {
+      vi: 'Xì Bàng, Xì Dách, Ngũ Linh — so điểm gay cấn cùng Nhà Cái ngày xuân.',
+      en: 'Xi Bang, Xi Dach, and Five-Card Charlie against the dealer for Tet fun.',
+    },
+    emoji: '🧧',
+    accent: '#dc2626',
+    categories: ['featured', 'tet', 'card'],
+    minPlayers: 2,
+    maxPlayers: 8,
+    status: 'playable',
+    badge: { vi: 'Tết', en: 'Tet' },
+  },
+  {
+    id: 'co-caro',
+    title: { vi: 'Cờ Caro', en: 'Gomoku (Caro)' },
+    tagline: {
+      vi: 'Đấu trí 1v1 xếp 5 quân thẳng hàng với nhịp độ nhanh gọn.',
+      en: 'Quick head-to-head strategy duel to connect five marks in a row.',
+    },
+    emoji: '⭕',
+    accent: '#06b6d4',
+    categories: ['strategy'],
+    minPlayers: 2,
+    maxPlayers: 2,
+    status: 'coming-soon',
+  },
+  {
+    id: 'ma-soi',
+    title: { vi: 'Ma Sói', en: 'Werewolf' },
+    tagline: {
+      vi: 'Ẩn vai, suy luận và biểu quyết trong đêm trăng đầy kịch tính.',
+      en: 'Hidden roles, bluffing, and tense village votes under the moonlight.',
+    },
+    emoji: '🐺',
+    accent: '#8b5cf6',
+    categories: ['card'],
+    minPlayers: 5,
+    maxPlayers: 12,
+    status: 'coming-soon',
+  },
+];
+
+/** Set of game identifiers currently playable in the web client. */
+export const PLAYABLE_GAME_IDS: ReadonlySet<string> = new Set([
+  'monopoly',
+  'uno',
+  'bau-cua',
+  'lo-to',
+  'tien-len',
+  'xi-dach',
+]);

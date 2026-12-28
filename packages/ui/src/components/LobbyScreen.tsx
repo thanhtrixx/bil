@@ -38,7 +38,13 @@ interface LobbyScreenProps {
   onStartGame: (config: GameSetupConfig) => void;
   onResumeGame: () => void;
   onOpenSaveLoad?: () => void;
+  onBackToPortal?: () => void;
 }
+
+const MAP_EMOJI: Record<MapId, string> = {
+  vietnam: '🇻🇳',
+  international: '🌍',
+};
 
 const DEFAULT_PLAYERS: LobbyPlayerSlotData[] = [
   {
@@ -47,7 +53,7 @@ const DEFAULT_PLAYERS: LobbyPlayerSlotData[] = [
     isBot: false,
     personality: 'balanced',
     token: 'tophat',
-    color: '#ef4444',
+    color: PLAYER_COLORS[0],
   },
   {
     slotId: 'slot-2',
@@ -55,7 +61,7 @@ const DEFAULT_PLAYERS: LobbyPlayerSlotData[] = [
     isBot: true,
     personality: 'balanced',
     token: 'car',
-    color: '#3b82f6',
+    color: PLAYER_COLORS[1],
   },
   {
     slotId: 'slot-3',
@@ -63,7 +69,7 @@ const DEFAULT_PLAYERS: LobbyPlayerSlotData[] = [
     isBot: true,
     personality: 'aggressive',
     token: 'ship',
-    color: '#10b981',
+    color: PLAYER_COLORS[2],
   },
   {
     slotId: 'slot-4',
@@ -71,7 +77,7 @@ const DEFAULT_PLAYERS: LobbyPlayerSlotData[] = [
     isBot: true,
     personality: 'conservative',
     token: 'crown',
-    color: '#f59e0b',
+    color: PLAYER_COLORS[3],
   },
   {
     slotId: 'slot-5',
@@ -79,7 +85,7 @@ const DEFAULT_PLAYERS: LobbyPlayerSlotData[] = [
     isBot: true,
     personality: 'balanced',
     token: 'rocket',
-    color: '#8b5cf6',
+    color: PLAYER_COLORS[4],
   },
   {
     slotId: 'slot-6',
@@ -87,7 +93,7 @@ const DEFAULT_PLAYERS: LobbyPlayerSlotData[] = [
     isBot: true,
     personality: 'aggressive',
     token: 'gem',
-    color: '#ec4899',
+    color: PLAYER_COLORS[5],
   },
 ];
 
@@ -100,6 +106,11 @@ const QUALITY_OPTIONS: ReadonlyArray<{
   { id: 'medium', labelKey: 'qualityMedium' },
   { id: 'high', labelKey: 'qualityHigh' },
 ];
+
+const runLobbyClick = (fn: () => void, onClickSound: () => void) => () => {
+  fn();
+  onClickSound();
+};
 
 function segmentPillClass(active: boolean): string {
   return active
@@ -117,6 +128,7 @@ function LobbyHeader({
   onChangeLanguage,
   onChangeQuality,
   onClickSound,
+  onBackToPortal,
 }: {
   language: Language;
   quality: QualityTier;
@@ -127,10 +139,22 @@ function LobbyHeader({
   onChangeLanguage: (lang: Language) => void;
   onChangeQuality: (q: QualityTier) => void;
   onClickSound: () => void;
+  onBackToPortal?: () => void;
 }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-400/20 pb-3.5">
       <div className="flex min-w-0 items-center gap-3">
+        {onBackToPortal && (
+          <GameButton
+            variant="wood"
+            size="sm"
+            data-testid="back-portal-btn"
+            onClick={runLobbyClick(onBackToPortal, onClickSound)}
+          >
+            <GameIcon name="home" className="h-3.5 w-3.5" />
+            <span>{t.backToPortal}</span>
+          </GameButton>
+        )}
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-amber-300/60 bg-gradient-to-br from-amber-300/30 via-amber-500/20 to-amber-950/60 text-amber-200 shadow-[0_0_20px_rgba(251,191,36,0.24),inset_0_1px_0_rgba(255,255,255,0.3)]">
           <GameIcon name="crown" className="h-6 w-6" />
         </div>
@@ -160,10 +184,7 @@ function LobbyHeader({
                 type="button"
                 data-testid={`lobby-mode-${m}`}
                 aria-pressed={mode === m}
-                onClick={() => {
-                  onChangeMode(m);
-                  onClickSound();
-                }}
+                onClick={runLobbyClick(() => onChangeMode(m), onClickSound)}
                 className={`game-font-display cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${segmentPillClass(mode === m)}`}
               >
                 {m === 'offline' ? t.modeOffline : t.modeOnline}
@@ -181,10 +202,7 @@ function LobbyHeader({
               key={lang}
               type="button"
               aria-pressed={language === lang}
-              onClick={() => {
-                onChangeLanguage(lang);
-                onClickSound();
-              }}
+              onClick={runLobbyClick(() => onChangeLanguage(lang), onClickSound)}
               className={`game-font-display cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase transition ${segmentPillClass(language === lang)}`}
             >
               {lang}
@@ -201,10 +219,7 @@ function LobbyHeader({
               key={opt.id}
               type="button"
               aria-pressed={quality === opt.id}
-              onClick={() => {
-                onChangeQuality(opt.id);
-                onClickSound();
-              }}
+              onClick={runLobbyClick(() => onChangeQuality(opt.id), onClickSound)}
               className={`game-font-display cursor-pointer rounded-lg px-2 py-1 text-[11px] font-bold transition ${segmentPillClass(quality === opt.id)}`}
             >
               {t[opt.labelKey]}
@@ -253,7 +268,7 @@ function LobbyMapSection({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-400/30 bg-[#1e1510]/90 text-sm">
-                    {id === 'vietnam' ? '🇻🇳' : '🌍'}
+                    {MAP_EMOJI[id]}
                   </span>
                   <span className="game-font-display truncate text-sm font-bold text-amber-50">
                     {mapMeta.name[language]}
@@ -295,10 +310,10 @@ function LobbyPlayerSlot({
         type="button"
         title={t.lobbyChooseToken}
         aria-label={t.lobbyChooseToken}
-        onClick={() => {
-          onPatch({ token: cycleNext(TOKEN_KINDS, slot.token) });
-          onClickSound();
-        }}
+        onClick={runLobbyClick(
+          () => onPatch({ token: cycleNext(TOKEN_KINDS, slot.token) }),
+          onClickSound,
+        )}
         className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg transition hover:scale-105"
         style={{
           backgroundColor: `${slot.color}2e`,
@@ -313,10 +328,10 @@ function LobbyPlayerSlot({
         type="button"
         title={t.lobbyChooseColor}
         aria-label={t.lobbyChooseColor}
-        onClick={() => {
-          onPatch({ color: cycleNext(PLAYER_COLORS, slot.color) });
-          onClickSound();
-        }}
+        onClick={runLobbyClick(
+          () => onPatch({ color: cycleNext(PLAYER_COLORS, slot.color) }),
+          onClickSound,
+        )}
         className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded-full border border-amber-100/60 shadow-[inset_0_1px_2px_rgba(255,255,255,0.45)] transition hover:scale-110"
         style={{ backgroundColor: slot.color }}
       />
@@ -344,10 +359,7 @@ function LobbyPlayerSlot({
 
       <button
         type="button"
-        onClick={() => {
-          onPatch({ isBot: !slot.isBot });
-          onClickSound();
-        }}
+        onClick={runLobbyClick(() => onPatch({ isBot: !slot.isBot }), onClickSound)}
         className={`game-font-display shrink-0 cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
           slot.isBot
             ? 'border-sky-400/30 bg-sky-500/18 text-sky-200 hover:bg-sky-500/28'
@@ -405,6 +417,7 @@ export function LobbyScreen({
   onStartGame,
   onResumeGame,
   onOpenSaveLoad,
+  onBackToPortal,
 }: LobbyScreenProps) {
   const t = useT(language);
   const [mode, setMode] = useState<'offline' | 'online'>(() =>
@@ -464,6 +477,7 @@ export function LobbyScreen({
           onChangeLanguage={onChangeLanguage}
           onChangeQuality={onChangeQuality}
           onClickSound={playClick}
+          onBackToPortal={onBackToPortal}
         />
 
         {mode === 'online' && online ? (
@@ -489,10 +503,7 @@ export function LobbyScreen({
                       key={cnt}
                       type="button"
                       aria-pressed={playerCount === cnt}
-                      onClick={() => {
-                        setPlayerCount(cnt);
-                        playClick();
-                      }}
+                      onClick={runLobbyClick(() => setPlayerCount(cnt), playClick)}
                       className={`game-font-display cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-bold transition ${segmentPillClass(playerCount === cnt)}`}
                     >
                       {cnt}P
@@ -530,10 +541,7 @@ export function LobbyScreen({
                     data-testid="lobby-saveload-btn"
                     variant="wood"
                     size="md"
-                    onClick={() => {
-                      onUiSound?.('panelOpen');
-                      onOpenSaveLoad();
-                    }}
+                    onClick={runLobbyClick(onOpenSaveLoad, () => onUiSound?.('panelOpen'))}
                   >
                     <GameIcon name="folder" className="h-4 w-4 text-amber-300" />
                     <span>{t.saveLoadBtn}</span>
@@ -543,10 +551,7 @@ export function LobbyScreen({
                   <GameButton
                     variant="emerald"
                     size="md"
-                    onClick={() => {
-                      playClick();
-                      onResumeGame();
-                    }}
+                    onClick={runLobbyClick(onResumeGame, playClick)}
                   >
                     <GameIcon name="check" className="h-4 w-4" />
                     <span>{t.resumeGame}</span>

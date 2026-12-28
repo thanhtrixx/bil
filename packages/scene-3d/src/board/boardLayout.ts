@@ -1,3 +1,5 @@
+import { clamp } from '@bil/shared';
+
 /**
  * Board geometry constants:
  * - Corner tiles: 1.5 x 1.5
@@ -117,12 +119,18 @@ export function getTileTransform(tileIndex: number): TileTransform {
   };
 }
 
-function localToWorld(t: TileTransform, lx: number, lz: number): [number, number, number] {
+/** Convert tile-local (lx, lz, ly) coordinates into world-space [x, y, z] coordinates. */
+export function tileLocalToWorld(
+  t: TileTransform,
+  lx: number,
+  lz: number,
+  ly = 0,
+): [number, number, number] {
   const cos = Math.cos(t.rotationY);
   const sin = Math.sin(t.rotationY);
   const wx = t.position[0] + lx * cos + lz * sin;
   const wz = t.position[2] - lx * sin + lz * cos;
-  return [wx, TILE_SURFACE_Y, wz];
+  return [wx, TILE_SURFACE_Y + ly, wz];
 }
 
 /** Compute the world-space slot coordinate for a player token on tileIndex, handling Jail vs Just Visiting. */
@@ -137,15 +145,15 @@ export function getTokenSlotPosition(
     if (inJail) {
       const col = slotIndex % 2;
       const row = Math.floor(slotIndex / 2);
-      return localToWorld(t, 0.16 + col * 0.28, -0.18 + row * 0.28);
+      return tileLocalToWorld(t, 0.16 + col * 0.28, -0.18 + row * 0.28);
     }
     // Just visiting outer rim
     const angle = (slotIndex / Math.max(1, totalOnTile)) * Math.PI * 0.75;
-    return localToWorld(t, -0.45 + Math.cos(angle) * 0.22, 0.45 - Math.sin(angle) * 0.15);
+    return tileLocalToWorld(t, -0.45 + Math.cos(angle) * 0.22, 0.45 - Math.sin(angle) * 0.15);
   }
 
   if (totalOnTile <= 1) {
-    return localToWorld(t, 0, t.isCorner ? 0 : 0.12);
+    return tileLocalToWorld(t, 0, t.isCorner ? 0 : 0.12);
   }
 
   const cols = totalOnTile <= 2 ? 2 : 2;
@@ -153,7 +161,7 @@ export function getTokenSlotPosition(
   const row = Math.floor(slotIndex / cols);
   const lx = (col - 0.5) * 0.36;
   const lz = (t.isCorner ? -0.15 : 0.05) + row * 0.34;
-  return localToWorld(t, lx, lz);
+  return tileLocalToWorld(t, lx, lz);
 }
 
 /** Compute world-space positions and rotation for 1-4 houses or a hotel (houses === 5) on tileIndex. */
@@ -167,7 +175,7 @@ export function getBuildingPositions(
   }
   if (houses === 5) {
     return {
-      positions: [localToWorld(t, 0, -0.56)],
+      positions: [tileLocalToWorld(t, 0, -0.56)],
       rotationY: t.rotationY,
       isHotel: true,
     };
@@ -176,7 +184,7 @@ export function getBuildingPositions(
   const startX = -((houses - 1) * spacing) / 2;
   const positions: [number, number, number][] = [];
   for (let i = 0; i < houses; i++) {
-    positions.push(localToWorld(t, startX + i * spacing, -0.56));
+    positions.push(tileLocalToWorld(t, startX + i * spacing, -0.56));
   }
   return { positions, rotationY: t.rotationY, isHotel: false };
 }
@@ -187,8 +195,7 @@ export function getOwnershipMarkerTransform(tileIndex: number): {
   rotationY: number;
 } {
   const t = getTileTransform(tileIndex);
-  const pos = localToWorld(t, 0, 0.68);
-  return { position: [pos[0], TILE_SURFACE_Y + 0.025, pos[2]], rotationY: t.rotationY };
+  return { position: tileLocalToWorld(t, 0, 0.68, 0.025), rotationY: t.rotationY };
 }
 
 function isOnBoardTrack(x: number, z: number): boolean {
@@ -197,19 +204,15 @@ function isOnBoardTrack(x: number, z: number): boolean {
   return insideOuter && outsideInner;
 }
 
-function clampTile(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
 function getHorizontalEdgeTile(x: number, isBottom: boolean): number {
   if (isBottom) {
     if (x >= INNER_HALF) return 0;
     if (x <= -INNER_HALF) return 10;
-    return clampTile(Math.floor(INNER_HALF - x) + 1, 1, 9);
+    return clamp(Math.floor(INNER_HALF - x) + 1, 1, 9);
   }
   if (x <= -INNER_HALF) return 20;
   if (x >= INNER_HALF) return 30;
-  return clampTile(Math.floor(x + INNER_HALF) + 21, 21, 29);
+  return clamp(Math.floor(x + INNER_HALF) + 21, 21, 29);
 }
 
 /** Map a world-space (x, z) board hit point to its tileIndex (0-39), or null if outside the track. */
@@ -217,7 +220,7 @@ export function getTileIndexFromWorldPoint(x: number, z: number): number | null 
   if (!isOnBoardTrack(x, z)) return null;
   if (z >= INNER_HALF) return getHorizontalEdgeTile(x, true);
   if (z <= -INNER_HALF) return getHorizontalEdgeTile(x, false);
-  if (x <= -INNER_HALF) return clampTile(Math.floor(INNER_HALF - z) + 11, 11, 19);
-  if (x >= INNER_HALF) return clampTile(Math.floor(z + INNER_HALF) + 31, 31, 39);
+  if (x <= -INNER_HALF) return clamp(Math.floor(INNER_HALF - z) + 11, 11, 19);
+  if (x >= INNER_HALF) return clamp(Math.floor(z + INNER_HALF) + 31, 31, 39);
   return null;
 }

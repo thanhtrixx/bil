@@ -8,7 +8,7 @@ import {
 } from '@bil/engine';
 import { formatMoney } from '@bil/shared';
 import { useT } from '../../i18n/translations';
-import { GameButton, GameIcon, KeycapHint, TitleDeedCard, TokenIcon } from '../../primitives';
+import { GameButton, GameIcon, KeycapHint, PlayerMedallion, TitleDeedCard } from '../../primitives';
 import type { BotChatterBubble } from '../../types';
 import type { CommandDispatch } from './propertyActions';
 
@@ -63,7 +63,15 @@ function MiniDieFace({ value }: { value: number }) {
   );
 }
 
-function DeedRentSummary({ tile, language }: { tile: TileConfig; language: Language }) {
+function DeedRentSummary({
+  tile,
+  currencySymbol,
+  language,
+}: {
+  tile: TileConfig;
+  currencySymbol: string;
+  language: Language;
+}) {
   const t = useT(language);
 
   if (tile.kind === 'street') {
@@ -71,22 +79,28 @@ function DeedRentSummary({ tile, language }: { tile: TileConfig; language: Langu
       <div className="space-y-1 text-xs">
         <div className="flex items-center justify-between border-b border-[#231b15]/12 pb-1">
           <span className="text-[#5c4938]">{t.rentBase}</span>
-          <span className="font-bold tabular-nums">${tile.rents[0]}</span>
+          <span className="font-bold tabular-nums">
+            {formatMoney(tile.rents[0], currencySymbol)}
+          </span>
         </div>
         <div className="flex items-center justify-between border-b border-[#231b15]/12 pb-1">
           <span className="text-[#5c4938]">{t.rentMonopoly}</span>
-          <span className="font-bold tabular-nums">${tile.rents[0] * 2}</span>
+          <span className="font-bold tabular-nums">
+            {formatMoney(tile.rents[0] * 2, currencySymbol)}
+          </span>
         </div>
         <div className="flex items-center justify-between text-[11px]">
           <span className="text-[#5c4938]">{t.houseCost}</span>
-          <span className="font-semibold tabular-nums">${tile.houseCost}</span>
+          <span className="font-semibold tabular-nums">
+            {formatMoney(tile.houseCost, currencySymbol)}
+          </span>
         </div>
       </div>
     );
   }
 
   if (tile.kind === 'station') {
-    const scale = tile.rents.map((r) => `$${r}`).join(' · ');
+    const scale = tile.rents.map((r) => formatMoney(r, currencySymbol)).join(' · ');
     return (
       <div className="text-center text-xs">
         <div className="text-[11px] font-semibold text-[#5c4938]">{t.stationRentLabel}</div>
@@ -144,7 +158,7 @@ function BuyDeedOfferCard({
           ) : undefined
         }
       >
-        <DeedRentSummary tile={currentTile} language={language} />
+        <DeedRentSummary tile={currentTile} currencySymbol={currencySymbol} language={language} />
 
         <div className="mt-2.5 flex items-center gap-2">
           <GameButton
@@ -443,12 +457,7 @@ function BotChatterNotice({
 
   return (
     <div className="game-panel animate-fade-slide-down flex max-w-md items-center gap-2 rounded-2xl px-3 py-1.5 text-xs text-amber-50">
-      <span
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-amber-100/55 text-white shadow"
-        style={{ backgroundColor: chatterPlayer.color }}
-      >
-        <TokenIcon token={chatterPlayer.token} className="h-3.5 w-3.5" />
-      </span>
+      <PlayerMedallion player={chatterPlayer} size="sm" className="border-amber-100/55 shadow" />
       <span className="game-font-display font-bold text-amber-300">{chatterPlayer.name}:</span>
       <span className="text-amber-100/90 italic">“{botChatter.text}”</span>
     </div>

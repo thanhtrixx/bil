@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { getTileTransform, TILE_SURFACE_Y } from '../boardLayout';
+import { getTileTransform, tileLocalToWorld } from '../boardLayout';
+import { makeCanvas } from '../proceduralTextureFactory';
 
 export interface HaloInstanceData {
   pos: THREE.Vector3;
@@ -67,14 +68,6 @@ export interface LandmarkMaterials {
 }
 
 const LANDMARK_WORLD_SCALE = 0.245;
-
-function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d')!;
-  return [c, g];
-}
 
 function toSrgbTex(c: HTMLCanvasElement, rx = 1, ry = 1): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
@@ -635,12 +628,8 @@ export function mountLandmarkOnTile(
   scale = LANDMARK_WORLD_SCALE,
 ): void {
   const t = getTileTransform(tileIndex);
-  const cos = Math.cos(t.rotationY);
-  const sin = Math.sin(t.rotationY);
-  const lz = 0.96;
-  const wx = t.position[0] + lz * sin;
-  const wz = t.position[2] + lz * cos;
-  model.position.set(wx, TILE_SURFACE_Y - 0.02, wz);
+  const [wx, wy, wz] = tileLocalToWorld(t, 0, 0.96, -0.02);
+  model.position.set(wx, wy, wz);
   model.rotation.y = t.rotationY;
   model.scale.setScalar(scale);
   root.add(model);

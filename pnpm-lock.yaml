@@ -38,6 +38,24 @@ importers:
       '@bil/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@bil/game-bau-cua':
+        specifier: workspace:*
+        version: link:../../packages/game-bau-cua
+      '@bil/game-core':
+        specifier: workspace:*
+        version: link:../../packages/game-core
+      '@bil/game-lo-to':
+        specifier: workspace:*
+        version: link:../../packages/game-lo-to
+      '@bil/game-tien-len':
+        specifier: workspace:*
+        version: link:../../packages/game-tien-len
+      '@bil/game-uno':
+        specifier: workspace:*
+        version: link:../../packages/game-uno
+      '@bil/game-xi-dach':
+        specifier: workspace:*
+        version: link:../../packages/game-xi-dach
       '@bil/scene-3d':
         specifier: workspace:*
         version: link:../../packages/scene-3d
@@ -93,6 +111,27 @@ importers:
       '@bil/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@bil/game-bau-cua':
+        specifier: workspace:*
+        version: link:../../packages/game-bau-cua
+      '@bil/game-core':
+        specifier: workspace:*
+        version: link:../../packages/game-core
+      '@bil/game-lo-to':
+        specifier: workspace:*
+        version: link:../../packages/game-lo-to
+      '@bil/game-tien-len':
+        specifier: workspace:*
+        version: link:../../packages/game-tien-len
+      '@bil/game-uno':
+        specifier: workspace:*
+        version: link:../../packages/game-uno
+      '@bil/game-xi-dach':
+        specifier: workspace:*
+        version: link:../../packages/game-xi-dach
+      '@bil/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
     devDependencies:
       typescript:
         specifier: ^5.8.2
@@ -116,12 +155,120 @@ importers:
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/engine:
+    dependencies:
+      '@bil/game-core':
+        specifier: workspace:*
+        version: link:../game-core
+      '@bil/shared':
+        specifier: workspace:*
+        version: link:../shared
+      zod:
+        specifier: ^4.3.6
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/game-bau-cua:
+    dependencies:
+      '@bil/game-core':
+        specifier: workspace:*
+        version: link:../game-core
+      '@bil/shared':
+        specifier: workspace:*
+        version: link:../shared
+      zod:
+        specifier: ^4.3.6
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/game-core:
     dependencies:
       '@bil/shared':
         specifier: workspace:*
         version: link:../shared
+      zod:
+        specifier: ^4.3.6
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/game-lo-to:
+    dependencies:
+      '@bil/game-core':
+        specifier: workspace:*
+        version: link:../game-core
+      '@bil/shared':
+        specifier: workspace:*
+        version: link:../shared
+      zod:
+        specifier: ^4.3.6
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/game-tien-len:
+    dependencies:
+      '@bil/game-core':
+        specifier: workspace:*
+        version: link:../game-core
+      zod:
+        specifier: ^4.3.6
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/game-uno:
+    dependencies:
+      '@bil/game-core':
+        specifier: workspace:*
+        version: link:../game-core
+      zod:
+        specifier: ^4.3.6
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/game-xi-dach:
+    dependencies:
+      '@bil/game-core':
+        specifier: workspace:*
+        version: link:../game-core
       zod:
         specifier: ^4.3.6
         version: 4.6.7
@@ -166,6 +313,9 @@ importers:
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/shared:
     devDependencies:

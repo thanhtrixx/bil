@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getTileTransform, TILE_SURFACE_Y } from '../boardLayout';
+import { getTileTransform, tileLocalToWorld } from '../boardLayout';
 import type { ColoredPart } from '../geometryUtils';
 
 export const BRASS = '#d4af37';
@@ -20,8 +20,6 @@ export function addTileParts(
   localYaw = 0,
 ): void {
   const t = getTileTransform(tileIndex);
-  const cos = Math.cos(t.rotationY);
-  const sin = Math.sin(t.rotationY);
 
   const tileQuat = new THREE.Quaternion().setFromAxisAngle(
     new THREE.Vector3(0, 1, 0),
@@ -38,9 +36,7 @@ export function addTileParts(
     const ly = oy + offsetVec.y;
     const lz = oz + offsetVec.z;
 
-    const wx = t.position[0] + lx * cos + lz * sin;
-    const wy = TILE_SURFACE_Y + ly;
-    const wz = t.position[2] - lx * sin + lz * cos;
+    const [wx, wy, wz] = tileLocalToWorld(t, lx, lz, ly);
 
     partEuler.set(p.rot?.[0] ?? 0, p.rot?.[1] ?? 0, p.rot?.[2] ?? 0);
     partQuat.setFromEuler(partEuler).premultiply(tileQuat);
@@ -54,7 +50,7 @@ export function addTileParts(
   }
 }
 
-export function addPlinth(tileIndex: number, b: LandmarkBuckets): void {
+function addBucketPlinth(tileIndex: number, b: LandmarkBuckets): void {
   addTileParts(
     tileIndex,
     0,
@@ -83,7 +79,7 @@ export function addLandmark(
   b: LandmarkBuckets,
   emissiveParts: ColoredPart[] = [],
 ): void {
-  addPlinth(tileIdx, b);
+  addBucketPlinth(tileIdx, b);
   if (matteParts.length > 0) addTileParts(tileIdx, 0, 0.038, 0.96, matteParts, b.matte);
   if (accentParts.length > 0) addTileParts(tileIdx, 0, 0.038, 0.96, accentParts, b.accent);
   if (emissiveParts.length > 0) addTileParts(tileIdx, 0, 0.038, 0.96, emissiveParts, b.emissive);

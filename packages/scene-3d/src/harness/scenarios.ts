@@ -1,4 +1,5 @@
 import { createInitialState, type GameSetupConfig, type GameState } from '@bil/engine';
+import { PLAYER_COLORS } from '@bil/shared';
 
 /** Deterministic fixture scenario ID loadable via window.__BIL_DEBUG__.loadScenario(). */
 export type DebugScenarioId =
@@ -11,15 +12,22 @@ export type DebugScenarioId =
   | 'gameover-summary';
 
 const BASE_PLAYERS: GameSetupConfig['players'] = [
-  { id: 'p1', name: 'Minh', isBot: false, token: 'tophat', color: '#ef4444' },
-  { id: 'p2', name: 'Linh', isBot: true, personality: 'balanced', token: 'car', color: '#3b82f6' },
+  { id: 'p1', name: 'Minh', isBot: false, token: 'tophat', color: PLAYER_COLORS[0] },
+  {
+    id: 'p2',
+    name: 'Linh',
+    isBot: true,
+    personality: 'balanced',
+    token: 'car',
+    color: PLAYER_COLORS[1],
+  },
   {
     id: 'p3',
     name: 'Khang',
     isBot: true,
     personality: 'aggressive',
     token: 'ship',
-    color: '#10b981',
+    color: PLAYER_COLORS[2],
   },
   {
     id: 'p4',
@@ -27,7 +35,7 @@ const BASE_PLAYERS: GameSetupConfig['players'] = [
     isBot: true,
     personality: 'conservative',
     token: 'crown',
-    color: '#f59e0b',
+    color: PLAYER_COLORS[3],
   },
 ];
 
@@ -111,11 +119,15 @@ export function buildDebugScenario(id: DebugScenarioId): GameState {
   }
 
   if (id === 'gameover-summary') {
+    const winnerProperties = Object.fromEntries(
+      Object.entries(midgame.properties).map(([idx, prop]) => [idx, { ...prop, ownerId: 'p1' }]),
+    );
     return {
       ...midgame,
       turnNumber: 42,
       phase: 'GAME_OVER',
       winnerId: 'p1',
+      properties: winnerProperties,
       players: midgame.players.map((p, i) => ({
         ...p,
         cash: i === 0 ? 3450 : 0,

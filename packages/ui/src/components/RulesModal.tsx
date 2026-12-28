@@ -1,4 +1,5 @@
 import { type GameState, getBoardConfig, type Language } from '@bil/engine';
+import { formatMoney } from '@bil/shared';
 import { type ReactNode, useState } from 'react';
 import { useT } from '../i18n/translations';
 import { GameButton, GameIcon } from '../primitives';
@@ -98,17 +99,17 @@ export function RulesModal({ open, gameState, language, onClose }: RulesModalPro
   const boardParams = [
     {
       label: t.rulesStartingCash,
-      value: `${board.currencySymbol}${board.startingCash}`,
+      value: formatMoney(board.startingCash, board.currencySymbol),
       valueClass: 'text-emerald-300',
     },
     {
       label: t.rulesGoSalary,
-      value: `${board.currencySymbol}${board.goSalary}`,
+      value: formatMoney(board.goSalary, board.currencySymbol),
       valueClass: 'text-amber-300',
     },
     {
       label: t.rulesJailFine,
-      value: `${board.currencySymbol}${board.jailFine}`,
+      value: formatMoney(board.jailFine, board.currencySymbol),
       valueClass: 'text-rose-300',
     },
     {

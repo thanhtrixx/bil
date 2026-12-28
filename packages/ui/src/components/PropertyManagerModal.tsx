@@ -85,8 +85,7 @@ function PropertyManagerHeader({
             data-testid="prop-manager-cash"
             className="game-font-display text-sm font-extrabold text-amber-300 tabular-nums"
           >
-            {currencySymbol}
-            {cash.toLocaleString()}
+            {formatMoney(cash, currencySymbol)}
           </span>
         </span>
       </div>

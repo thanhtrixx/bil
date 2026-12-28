@@ -46,3 +46,8 @@ export function loadUserPreferences(): Partial<UserPreferences> {
 export function saveUserPreferences(prefs: UserPreferences): void {
   writeStoredJson(PREFS_KEY, prefs);
 }
+
+/** Merge and persist a partial preferences patch without overwriting unrelated stored fields. */
+export function updateUserPreferences(patch: Partial<UserPreferences>): void {
+  writeStoredJson(PREFS_KEY, { ...loadUserPreferences(), ...patch });
+}

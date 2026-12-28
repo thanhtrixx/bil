@@ -1,5 +1,7 @@
-import type { MapId } from '@bil/engine';
+import { nextMulberry32 } from '@bil/shared';
 import * as THREE from 'three';
+
+type BoardMapThemeId = 'vietnam' | 'international';
 
 /** Bundle of albedo, bump, and optional roughness procedural textures. */
 export interface PbrTextureSet {
@@ -9,21 +11,25 @@ export interface PbrTextureSet {
 }
 
 const textureCache = new Map<string, THREE.CanvasTexture>();
+let textureRefCount = 0;
 
 function createRng(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    const step = nextMulberry32(state);
+    state = step.nextState;
+    return step.value;
   };
 }
 
-function makeCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+/** Create an offscreen 2D canvas and context with the given dimensions. */
+export function makeCanvas(
+  width: number,
+  height = width,
+): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = width;
+  canvas.height = height;
   return [canvas, canvas.getContext('2d')!];
 }
 
@@ -35,7 +41,7 @@ function finalizeTexture(
 ): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 16;
   if (repeat > 0) {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
@@ -179,14 +185,51 @@ export function getBaizeFeltTextures(): PbrTextureSet {
   };
 }
 
+interface CourtyardStoneTheme {
+  seed: number;
+  gradInner: string;
+  gradOuter: string;
+  gridStroke: string;
+  borderStroke: string;
+  veinCount: number;
+  veinRgb: string;
+  veinAlphaBase: number;
+  veinAlphaRange: number;
+}
+
+const COURTYARD_STONE_THEMES: Record<BoardMapThemeId, CourtyardStoneTheme> = {
+  vietnam: {
+    seed: 1337,
+    gradInner: '#e5dec8',
+    gradOuter: '#cbc0a2',
+    gridStroke: 'rgba(116, 98, 70, 0.32)',
+    borderStroke: 'rgba(184, 146, 68, 0.35)',
+    veinCount: 14,
+    veinRgb: '176, 156, 120',
+    veinAlphaBase: 0.08,
+    veinAlphaRange: 0.08,
+  },
+  international: {
+    seed: 7331,
+    gradInner: '#e3e9f1',
+    gradOuter: '#c5d0df',
+    gridStroke: 'rgba(104, 118, 138, 0.30)',
+    borderStroke: 'rgba(148, 163, 184, 0.45)',
+    veinCount: 26,
+    veinRgb: '148, 163, 184',
+    veinAlphaBase: 0.09,
+    veinAlphaRange: 0.11,
+  },
+};
+
 function drawCourtyardTileGrid(
   aCtx: CanvasRenderingContext2D,
   bCtx: CanvasRenderingContext2D,
   size: number,
-  isVietnam: boolean,
+  theme: CourtyardStoneTheme,
 ): void {
   const step = size / 8;
-  aCtx.strokeStyle = isVietnam ? 'rgba(116, 98, 70, 0.32)' : 'rgba(104, 118, 138, 0.30)';
+  aCtx.strokeStyle = theme.gridStroke;
   aCtx.lineWidth = 2;
   bCtx.strokeStyle = 'rgba(45, 45, 45, 0.45)';
   bCtx.lineWidth = 2.5;
@@ -213,10 +256,9 @@ function drawMarbleVeins(
   ctx: CanvasRenderingContext2D,
   size: number,
   rand: () => number,
-  isVietnam: boolean,
+  theme: CourtyardStoneTheme,
 ): void {
-  const count = isVietnam ? 14 : 26;
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < theme.veinCount; i++) {
     ctx.beginPath();
     let x = rand() * size;
     let y = rand() * size;
@@ -226,9 +268,8 @@ function drawMarbleVeins(
       y += (rand() - 0.5) * 70;
       ctx.lineTo(x, y);
     }
-    ctx.strokeStyle = isVietnam
-      ? `rgba(176, 156, 120, ${0.08 + rand() * 0.08})`
-      : `rgba(148, 163, 184, ${0.09 + rand() * 0.11})`;
+    const alpha = theme.veinAlphaBase + rand() * theme.veinAlphaRange;
+    ctx.strokeStyle = `rgba(${theme.veinRgb}, ${alpha})`;
     ctx.lineWidth = 1 + rand() * 2.2;
     ctx.stroke();
   }
@@ -236,12 +277,12 @@ function drawMarbleVeins(
 
 function buildCourtyardCanvases(
   size: number,
-  mapId: MapId,
+  mapId: BoardMapThemeId,
 ): { albedo: HTMLCanvasElement; bump: HTMLCanvasElement } {
+  const theme = COURTYARD_STONE_THEMES[mapId];
   const [albedo, aCtx] = makeCanvas(size);
   const [bump, bCtx] = makeCanvas(size);
-  const isVietnam = mapId === 'vietnam';
-  const rand = createRng(isVietnam ? 1337 : 7331);
+  const rand = createRng(theme.seed);
 
   const grad = aCtx.createRadialGradient(
     size / 2,
@@ -251,20 +292,15 @@ function buildCourtyardCanvases(
     size / 2,
     size * 0.72,
   );
-  if (isVietnam) {
-    grad.addColorStop(0, '#e5dec8');
-    grad.addColorStop(1, '#cbc0a2');
-  } else {
-    grad.addColorStop(0, '#e3e9f1');
-    grad.addColorStop(1, '#c5d0df');
-  }
+  grad.addColorStop(0, theme.gradInner);
+  grad.addColorStop(1, theme.gradOuter);
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, size, size);
 
   bCtx.fillStyle = '#848484';
   bCtx.fillRect(0, 0, size, size);
 
-  drawMarbleVeins(aCtx, size, rand, isVietnam);
+  drawMarbleVeins(aCtx, size, rand, theme);
 
   for (let i = 0; i < 3200; i++) {
     const x = rand() * size;
@@ -276,9 +312,9 @@ function buildCourtyardCanvases(
     bCtx.fillRect(x, y, 2, 2);
   }
 
-  drawCourtyardTileGrid(aCtx, bCtx, size, isVietnam);
+  drawCourtyardTileGrid(aCtx, bCtx, size, theme);
 
-  aCtx.strokeStyle = isVietnam ? 'rgba(184, 146, 68, 0.35)' : 'rgba(148, 163, 184, 0.45)';
+  aCtx.strokeStyle = theme.borderStroke;
   aCtx.lineWidth = 4;
   aCtx.strokeRect(10, 10, size - 20, size - 20);
 
@@ -286,7 +322,7 @@ function buildCourtyardCanvases(
 }
 
 /** Returns cached procedural courtyard stone/marble PBR textures for the active map. */
-export function getCourtyardStoneTextures(mapId: MapId): PbrTextureSet {
+export function getCourtyardStoneTextures(mapId: BoardMapThemeId): PbrTextureSet {
   const mapKey = `courtyard:${mapId}:map`;
   const bumpKey = `courtyard:${mapId}:bump`;
   const cachedMap = textureCache.get(mapKey);
@@ -380,9 +416,12 @@ export function getCardDeckTextures(): {
   const cachedK = textureCache.get(kKey);
   if (cachedC && cachedK) return { chance: cachedC, chest: cachedK };
 
-  const [cCanvas, cCtx] = makeCanvas(256);
+  const deckSize = 512;
+  const [cCanvas, cCtx] = makeCanvas(deckSize);
+  cCtx.scale(2, 2);
   drawCardOrnament(cCtx, 256, 256, 'chance');
-  const [kCanvas, kCtx] = makeCanvas(256);
+  const [kCanvas, kCtx] = makeCanvas(deckSize);
+  kCtx.scale(2, 2);
   drawCardOrnament(kCtx, 256, 256, 'chest');
 
   return {
@@ -391,10 +430,20 @@ export function getCardDeckTextures(): {
   };
 }
 
-/** Disposes all cached procedural PBR textures to free GPU memory on unmount. */
+/** Increments the ref-count for cached procedural textures (pair with releaseProceduralTextures). */
+export function acquireProceduralTextures(): void {
+  textureRefCount += 1;
+}
+
+/** Decrements the ref-count and disposes cached procedural textures when zero users remain. */
+export function releaseProceduralTextures(): void {
+  textureRefCount = Math.max(0, textureRefCount - 1);
+  if (textureRefCount === 0) disposeProceduralTextures();
+}
+
+/** Disposes all cached procedural PBR textures to free GPU memory and resets the ref-count. */
 export function disposeProceduralTextures(): void {
-  for (const tex of textureCache.values()) {
-    tex.dispose();
-  }
+  textureRefCount = 0;
+  for (const tex of textureCache.values()) tex.dispose();
   textureCache.clear();
 }

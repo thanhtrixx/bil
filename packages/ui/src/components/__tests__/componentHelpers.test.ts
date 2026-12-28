@@ -1,5 +1,6 @@
 import { createInitialState, getBoardConfig } from '@bil/engine';
 import { describe, expect, it } from 'vitest';
+import type { PortalGameEntry } from '../../types';
 import { evaluatePropertyActions, getOwnerActionHint } from '../_internal/propertyActions';
 import {
   computeInitialTradeDraft,
@@ -7,6 +8,7 @@ import {
   hasTradeOfferContent,
   partitionOwnerTiles,
 } from '../_internal/tradeHelpers';
+import { filterPortalGames } from '../PortalScreen';
 
 function makeBoardState() {
   return createInitialState({
@@ -109,5 +111,61 @@ describe('propertyActions', () => {
     const mortChecks = evaluatePropertyActions(state, board, 'p1', 1);
     expect(mortChecks.unmortCheck.ok).toBe(true);
     expect(getOwnerActionHint(state.properties[1], tile1, mortChecks, 'en')).toBe('');
+  });
+});
+
+const SAMPLE_PORTAL_GAMES: readonly PortalGameEntry[] = [
+  {
+    id: 'monopoly',
+    title: { vi: 'Cờ Tỉ Phú', en: 'Monopoly' },
+    tagline: { vi: 'Xây nhà mua đất', en: 'Buy streets and build hotels' },
+    emoji: '🏠',
+    accent: '#f59e0b',
+    categories: ['featured', 'strategy'],
+    minPlayers: 2,
+    maxPlayers: 6,
+    status: 'playable',
+  },
+  {
+    id: 'bau-cua',
+    title: { vi: 'Bầu Cua', en: 'Bau Cua' },
+    tagline: { vi: 'Trò chơi Tết truyền thống', en: 'Classic Tet dice game' },
+    emoji: '🎲',
+    accent: '#ef4444',
+    categories: ['featured', 'tet'],
+    minPlayers: 2,
+    maxPlayers: 8,
+    status: 'coming-soon',
+  },
+  {
+    id: 'co-tuong',
+    title: { vi: 'Cờ Tướng', en: 'Xiangqi' },
+    tagline: { vi: 'Đấu trí hai người', en: 'Two-player strategy board' },
+    emoji: '♟️',
+    accent: '#10b981',
+    categories: ['strategy'],
+    minPlayers: 2,
+    maxPlayers: 2,
+    status: 'coming-soon',
+  },
+];
+
+describe('filterPortalGames', () => {
+  it('returns all games when category is all and filters each specific category', () => {
+    expect(filterPortalGames(SAMPLE_PORTAL_GAMES, 'all').map((g) => g.id)).toEqual([
+      'monopoly',
+      'bau-cua',
+      'co-tuong',
+    ]);
+    expect(filterPortalGames(SAMPLE_PORTAL_GAMES, 'featured').map((g) => g.id)).toEqual([
+      'monopoly',
+      'bau-cua',
+    ]);
+    expect(filterPortalGames(SAMPLE_PORTAL_GAMES, 'tet').map((g) => g.id)).toEqual(['bau-cua']);
+    expect(filterPortalGames(SAMPLE_PORTAL_GAMES, 'strategy').map((g) => g.id)).toEqual([
+      'monopoly',
+      'co-tuong',
+    ]);
+    expect(filterPortalGames(SAMPLE_PORTAL_GAMES, 'card')).toEqual([]);
   });
 });

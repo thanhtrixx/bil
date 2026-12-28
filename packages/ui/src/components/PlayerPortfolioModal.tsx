@@ -10,9 +10,10 @@ import {
   type Language,
   type PlayerState,
 } from '@bil/engine';
+import { formatMoney } from '@bil/shared';
 import type { ReactNode } from 'react';
 import { useT } from '../i18n/translations';
-import { GameButton, GameIcon, PropertyRowItem, TokenIcon } from '../primitives';
+import { GameButton, GameIcon, PlayerMedallion, PropertyRowItem } from '../primitives';
 import { ModalDialog } from './ModalDialog';
 
 interface PlayerPortfolioModalProps {
@@ -184,12 +185,11 @@ export function PlayerPortfolioModal({
     >
       <div className="game-panel-inset mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/25 p-3.5">
         <div className="flex items-center gap-3">
-          <span
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-amber-300/60 text-white shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
-            style={{ backgroundColor: player.color }}
-          >
-            <TokenIcon token={player.token} className="h-6 w-6" />
-          </span>
+          <PlayerMedallion
+            player={player}
+            size="xl"
+            className="border-2 border-amber-300/60 shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
+          />
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="game-font-display text-lg font-extrabold text-amber-50">
@@ -219,17 +219,17 @@ export function PlayerPortfolioModal({
       <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <MetricTile
           label={t.portfolioCash}
-          value={`${board.currencySymbol}${player.cash.toLocaleString()}`}
+          value={formatMoney(player.cash, board.currencySymbol)}
           valueClass="text-emerald-300"
         />
         <MetricTile
           label={t.netWorth}
-          value={`${board.currencySymbol}${netWorth.toLocaleString()}`}
+          value={formatMoney(netWorth, board.currencySymbol)}
           valueClass="text-amber-300"
         />
         <MetricTile
           label={t.rentCollectedLabel}
-          value={`${board.currencySymbol}${rentCollected.toLocaleString()}`}
+          value={formatMoney(rentCollected, board.currencySymbol)}
           valueClass="text-sky-300"
         />
         <MetricTile

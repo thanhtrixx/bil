@@ -1,3 +1,4 @@
+import { clamp } from '@bil/shared';
 import type { GameCommand } from '../../commands';
 import { getBoardConfig } from '../../maps';
 import {
@@ -106,7 +107,7 @@ export function chooseAuctionCommand(
   }
   const targetBid =
     auction.highestBidderId === null ? Math.max(10, step) : auction.highestBid + step;
-  const clampedBid = Math.max(minBid, Math.min(targetBid, maxWilling, player.cash));
+  const clampedBid = clamp(targetBid, minBid, Math.min(maxWilling, player.cash));
   return { type: 'PLACE_BID', playerId: player.id, amount: clampedBid };
 }
 

@@ -78,3 +78,16 @@ export const PLAYER_COLORS = [
   '#8b5cf6',
   '#ec4899',
 ] as const;
+
+/** Lightweight guest identity persisted locally across all platform games. */
+export interface GuestProfile {
+  id: string;
+  name: string;
+  avatar: TokenKind;
+  color: string;
+}
+
+/** Safely coerce an untrusted avatar/token string into a valid TokenKind, defaulting to 'tophat'. */
+export function toTokenKind(raw?: string): TokenKind {
+  return raw && (TOKEN_KINDS as readonly string[]).includes(raw) ? (raw as TokenKind) : 'tophat';
+}

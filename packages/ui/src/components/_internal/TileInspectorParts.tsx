@@ -10,8 +10,10 @@ import {
   type StreetTileConfig,
   type TileConfig,
 } from '@bil/engine';
-import { translateRuleReason, useT } from '../../i18n/translations';
-import { GameButton, GameIcon, TokenIcon } from '../../primitives';
+import { formatMoney } from '@bil/shared';
+import { useT } from '../../i18n/translations';
+import { GameButton, GameIcon, PlayerMedallion } from '../../primitives';
+import { PropertyActionButtons } from './PropertyActionButtons';
 import type { CommandDispatch, PropertyActionChecks } from './propertyActions';
 
 const HOUSE_TIERS = [1, 2, 3, 4] as const;
@@ -30,17 +32,11 @@ function StreetRentRows({
     <div className="space-y-1 text-xs text-[#231b15]">
       <div className="flex items-center justify-between rounded-md bg-amber-900/10 px-2 py-0.5 font-bold">
         <span>{t.rentBase}</span>
-        <span className="tabular-nums">
-          {currencySymbol}
-          {tile.rents[0]}
-        </span>
+        <span className="tabular-nums">{formatMoney(tile.rents[0], currencySymbol)}</span>
       </div>
       <div className="flex items-center justify-between px-2 py-0.5 font-semibold text-[#5c3d1e]">
         <span>{t.rentMonopoly}</span>
-        <span className="tabular-nums">
-          {currencySymbol}
-          {tile.rents[0] * 2}
-        </span>
+        <span className="tabular-nums">{formatMoney(tile.rents[0] * 2, currencySymbol)}</span>
       </div>
       {HOUSE_TIERS.map((count) => (
         <div key={count} className="flex items-center justify-between px-2 py-0.5">
@@ -55,8 +51,7 @@ function StreetRentRows({
             </span>
           </span>
           <span className="font-bold tabular-nums">
-            {currencySymbol}
-            {tile.rents[count]}
+            {formatMoney(tile.rents[count], currencySymbol)}
           </span>
         </div>
       ))}
@@ -65,10 +60,7 @@ function StreetRentRows({
           <GameIcon name="hotel" className="h-3.5 w-3.5 text-rose-700" />
           <span>{t.hotel}</span>
         </span>
-        <span className="tabular-nums">
-          {currencySymbol}
-          {tile.rents[5]}
-        </span>
+        <span className="tabular-nums">{formatMoney(tile.rents[5], currencySymbol)}</span>
       </div>
       <div className="mt-1 flex items-center justify-between border-t border-[#231b15]/20 px-2 pt-1.5 text-[11px] font-semibold text-[#4b3828]">
         <span className="flex items-center gap-1">
@@ -76,8 +68,7 @@ function StreetRentRows({
           {t.houseCost}
         </span>
         <span className="font-extrabold text-[#231b15] tabular-nums">
-          {currencySymbol}
-          {tile.houseCost}
+          {formatMoney(tile.houseCost, currencySymbol)}
         </span>
       </div>
     </div>
@@ -111,8 +102,7 @@ export function TileRentSchedule({
           <div key={cnt} className="flex items-center justify-between px-1.5 py-0.5 font-medium">
             <span className="tabular-nums">{cnt}×</span>
             <span className="font-bold tabular-nums">
-              {currencySymbol}
-              {tile.rents[cnt - 1]}
+              {formatMoney(tile.rents[cnt - 1] ?? 0, currencySymbol)}
             </span>
           </div>
         ))}
@@ -192,12 +182,7 @@ export function TileOwnershipStats({
         <span className="text-amber-200/70">{t.owner}</span>
         {owner ? (
           <span className="flex items-center gap-1.5 font-bold text-amber-50">
-            <span
-              className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-amber-200/50 text-white shadow-sm"
-              style={{ backgroundColor: owner.color }}
-            >
-              <TokenIcon token={owner.token} className="h-3 w-3" />
-            </span>
+            <PlayerMedallion player={owner} size="xs" className="border-amber-200/50" />
             <span className="truncate">{owner.name}</span>
           </span>
         ) : (
@@ -220,8 +205,7 @@ export function TileOwnershipStats({
         <div className="flex items-center justify-between gap-2">
           <span className="text-amber-200/70">{t.rentEarned}</span>
           <span className="font-extrabold text-amber-300 tabular-nums">
-            {currencySymbol}
-            {rentEarned.toLocaleString()}
+            {formatMoney(rentEarned, currencySymbol)}
           </span>
         </div>
       )}
@@ -249,77 +233,20 @@ export function TileDeedActions({
   language: Language;
   onDispatch: CommandDispatch;
 }) {
-  const t = useT(language);
-  const houses = own?.houses ?? 0;
-
   return (
     <div className="mt-2.5 grid grid-cols-2 gap-1.5 border-t border-amber-400/15 pt-2.5">
-      {tile.kind === 'street' && houses < 5 && (
-        <GameButton
-          variant="emerald"
-          size="sm"
-          disabled={!checks.buildCheck.ok}
-          title={translateRuleReason(checks.buildCheck.reason, language)}
-          onClick={() => onDispatch({ type: 'BUILD_HOUSE', playerId: actingPlayerId, tileIndex })}
-          className="col-span-2 tabular-nums"
-        >
-          <GameIcon name={houses === 4 ? 'hotel' : 'house'} className="h-3.5 w-3.5" />
-          <span>
-            {houses === 4 ? t.upgradeHotel : t.buildHouse} ({currencySymbol}
-            {tile.houseCost})
-          </span>
-        </GameButton>
-      )}
-      {tile.kind === 'street' && houses > 0 && (
-        <GameButton
-          variant="gold"
-          size="sm"
-          disabled={!checks.sellCheck.ok}
-          title={translateRuleReason(checks.sellCheck.reason, language)}
-          onClick={() => onDispatch({ type: 'SELL_HOUSE', playerId: actingPlayerId, tileIndex })}
-          className="col-span-2 tabular-nums"
-        >
-          <span>
-            − {t.sellHouse} (+{currencySymbol}
-            {Math.floor(tile.houseCost / 2)})
-          </span>
-        </GameButton>
-      )}
-      {!own?.mortgaged ? (
-        <GameButton
-          variant="wood"
-          size="sm"
-          disabled={!checks.mortCheck.ok}
-          title={translateRuleReason(checks.mortCheck.reason, language)}
-          onClick={() =>
-            onDispatch({ type: 'MORTGAGE_PROPERTY', playerId: actingPlayerId, tileIndex })
-          }
-          className="col-span-2 tabular-nums"
-        >
-          <GameIcon name="bank" className="h-3.5 w-3.5" />
-          <span>
-            {t.mortgage} (+{currencySymbol}
-            {checks.mortgageVal})
-          </span>
-        </GameButton>
-      ) : (
-        <GameButton
-          variant="sky"
-          size="sm"
-          disabled={!checks.unmortCheck.ok}
-          title={translateRuleReason(checks.unmortCheck.reason, language)}
-          onClick={() =>
-            onDispatch({ type: 'UNMORTGAGE_PROPERTY', playerId: actingPlayerId, tileIndex })
-          }
-          className="col-span-2 tabular-nums"
-        >
-          <GameIcon name="sparkle" className="h-3.5 w-3.5" />
-          <span>
-            {t.unmortgage} (−{currencySymbol}
-            {checks.unmortgageCost})
-          </span>
-        </GameButton>
-      )}
+      <PropertyActionButtons
+        tile={tile}
+        tileIndex={tileIndex}
+        own={own}
+        playerId={actingPlayerId}
+        checks={checks}
+        currencySymbol={currencySymbol}
+        language={language}
+        onDispatch={onDispatch}
+        buttonClassName="col-span-2 tabular-nums"
+        showMortgageIcons
+      />
     </div>
   );
 }

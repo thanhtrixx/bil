@@ -1,6 +1,6 @@
 import type { MapId } from '@bil/engine';
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { type ComponentType, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { TILE_SURFACE_Y } from './boardLayout';
 import { type ColoredPart, mergeColoredParts } from './geometryUtils';
@@ -79,12 +79,18 @@ const WATER_FRAGMENT_SHADER = `
   }
 `;
 
-function createWaterShaderMaterial(isVietnam: boolean): THREE.ShaderMaterial {
+const WATER_PALETTES: Record<MapId, { deep: string; shallow: string }> = {
+  vietnam: { deep: '#0c6b78', shallow: '#22a6b3' },
+  international: { deep: '#0369a1', shallow: '#38bdf8' },
+};
+
+function createWaterShaderMaterial(mapId: MapId): THREE.ShaderMaterial {
+  const palette = WATER_PALETTES[mapId];
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
-      uDeepColor: { value: new THREE.Color(isVietnam ? '#0c6b78' : '#0369a1') },
-      uShallowColor: { value: new THREE.Color(isVietnam ? '#22a6b3' : '#38bdf8') },
+      uDeepColor: { value: new THREE.Color(palette.deep) },
+      uShallowColor: { value: new THREE.Color(palette.shallow) },
       uFoamColor: { value: new THREE.Color('#e0f7fa') },
     },
     vertexShader: WATER_VERTEX_SHADER,
@@ -92,20 +98,27 @@ function createWaterShaderMaterial(isVietnam: boolean): THREE.ShaderMaterial {
   });
 }
 
-function createTreeCrownGeometry(mapId: MapId): THREE.BufferGeometry {
-  if (mapId === 'vietnam') {
-    return mergeColoredParts([
-      { kind: 'cone', args: [0.24, 0.28, 8], pos: [0, -0.08, 0], color: '#166534' },
-      { kind: 'cone', args: [0.19, 0.25, 8], pos: [0, 0.08, 0], color: '#15803d' },
-      { kind: 'cone', args: [0.13, 0.2, 8], pos: [0, 0.22, 0], color: '#22c55e' },
-    ]);
-  }
-  return mergeColoredParts([
+const TREE_CROWN_PARTS: Record<MapId, ColoredPart[]> = {
+  vietnam: [
+    { kind: 'cone', args: [0.24, 0.28, 8], pos: [0, -0.08, 0], color: '#166534' },
+    { kind: 'cone', args: [0.19, 0.25, 8], pos: [0, 0.08, 0], color: '#15803d' },
+    { kind: 'cone', args: [0.13, 0.2, 8], pos: [0, 0.22, 0], color: '#22c55e' },
+  ],
+  international: [
     { kind: 'sphere', args: [0.18, 10, 8], pos: [0, 0.02, 0], color: '#166534' },
     { kind: 'sphere', args: [0.14, 10, 8], pos: [0.1, -0.03, 0.07], color: '#15803d' },
     { kind: 'sphere', args: [0.13, 10, 8], pos: [-0.09, -0.02, -0.06], color: '#22c55e' },
     { kind: 'sphere', args: [0.12, 10, 8], pos: [0.02, 0.14, -0.02], color: '#15803d' },
-  ]);
+  ],
+};
+
+const TREE_CROWN_Y_OFFSET: Record<MapId, number> = {
+  vietnam: 0.42,
+  international: 0.39,
+};
+
+function createTreeCrownGeometry(mapId: MapId): THREE.BufferGeometry {
+  return mergeColoredParts(TREE_CROWN_PARTS[mapId]);
 }
 
 function InstancedTrees({ mapId }: { mapId: MapId }) {
@@ -131,7 +144,7 @@ function InstancedTrees({ mapId }: { mapId: MapId }) {
       dummy.updateMatrix();
       trunkRef.current?.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(pos[0], pos[1] + (mapId === 'vietnam' ? 0.42 : 0.39), pos[2]);
+      dummy.position.set(pos[0], pos[1] + TREE_CROWN_Y_OFFSET[mapId], pos[2]);
       dummy.updateMatrix();
       crownRef.current?.setMatrixAt(idx, dummy.matrix);
     });
@@ -460,7 +473,7 @@ function VietnamLakeDiorama() {
   const lanternMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
-  const waterMat = useMemo(() => createWaterShaderMaterial(true), []);
+  const waterMat = useMemo(() => createWaterShaderMaterial('vietnam'), []);
   const towerGeo = useMemo(() => createTurtleTowerGeometry(), []);
   const bridgeGeo = useMemo(() => createTheHucBridgeGeometry(), []);
   const lanternsGeo = useMemo(() => createLanternsGeometry(), []);
@@ -560,7 +573,7 @@ function createArmillaryGlobeGeometry(): THREE.BufferGeometry {
 
 function InternationalFountainDiorama() {
   const globeRef = useRef<THREE.Mesh>(null);
-  const waterMat = useMemo(() => createWaterShaderMaterial(false), []);
+  const waterMat = useMemo(() => createWaterShaderMaterial('international'), []);
   const globeGeo = useMemo(() => createArmillaryGlobeGeometry(), []);
 
   useEffect(() => {
@@ -605,9 +618,15 @@ function InternationalFountainDiorama() {
   );
 }
 
+const CENTERPIECE_COMPONENTS: Record<MapId, ComponentType> = {
+  vietnam: VietnamLakeDiorama,
+  international: InternationalFountainDiorama,
+};
+
 /** Central board courtyard diorama with procedural stone/marble base, GLSL water, parlor lamps, and brass banker tray. */
 export function CenterDiorama({ mapId, enableDecorProps }: CenterDioramaProps) {
   const courtyardTex = useMemo(() => getCourtyardStoneTextures(mapId), [mapId]);
+  const Centerpiece = CENTERPIECE_COMPONENTS[mapId];
 
   return (
     <group>
@@ -625,7 +644,7 @@ export function CenterDiorama({ mapId, enableDecorProps }: CenterDioramaProps) {
 
       <CardStacks />
 
-      {mapId === 'vietnam' ? <VietnamLakeDiorama /> : <InternationalFountainDiorama />}
+      <Centerpiece />
 
       {enableDecorProps && (
         <>

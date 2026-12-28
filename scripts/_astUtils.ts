@@ -6,9 +6,16 @@ import ts from 'typescript';
 /** Public package entry points used for catalog tagging and coverage verification. */
 export const PACKAGE_ENTRY_POINTS: readonly { pkgName: string; entryFile: string }[] = [
   { pkgName: '@bil/shared', entryFile: 'packages/shared/src/index.ts' },
+  { pkgName: '@bil/game-core', entryFile: 'packages/game-core/src/index.ts' },
+  { pkgName: '@bil/game-uno', entryFile: 'packages/game-uno/src/index.ts' },
+  { pkgName: '@bil/game-bau-cua', entryFile: 'packages/game-bau-cua/src/index.ts' },
+  { pkgName: '@bil/game-lo-to', entryFile: 'packages/game-lo-to/src/index.ts' },
+  { pkgName: '@bil/game-tien-len', entryFile: 'packages/game-tien-len/src/index.ts' },
+  { pkgName: '@bil/game-xi-dach', entryFile: 'packages/game-xi-dach/src/index.ts' },
   { pkgName: '@bil/engine', entryFile: 'packages/engine/src/index.ts' },
   { pkgName: '@bil/audio', entryFile: 'packages/audio/src/index.ts' },
   { pkgName: '@bil/scene-3d', entryFile: 'packages/scene-3d/src/index.ts' },
+  { pkgName: '@bil/scene-3d/tabletop', entryFile: 'packages/scene-3d/src/tabletop/index.ts' },
   { pkgName: '@bil/ui', entryFile: 'packages/ui/src/index.ts' },
   { pkgName: '@bil/ui/primitives', entryFile: 'packages/ui/src/primitives/index.ts' },
 ];
@@ -50,6 +57,12 @@ export function parseTsFile(filePath: string, cache?: SfCache): ts.SourceFile {
 /** Return the 1-based starting line number of an AST node within its source file. */
 export function getLineNumber(sf: ts.SourceFile, node: ts.Node): number {
   return sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+}
+
+/** Recursively walk a TypeScript AST; returning false from visit skips descending into children. */
+export function walkAst(node: ts.Node, visit: (n: ts.Node) => boolean | undefined): void {
+  if (visit(node) === false) return;
+  ts.forEachChild(node, (child) => walkAst(child, visit));
 }
 
 function matchesFile(full: string, name: string, opts: CollectFilesOptions): boolean {

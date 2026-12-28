@@ -10,6 +10,7 @@ import {
   disposeLandmarkGeometries,
   disposeLandmarkMaterials,
   type LandmarkAnimRig,
+  type LandmarkMaterials,
 } from './_internal/landmarkMaterialsGen2';
 import { buildVietnamLandmarksGen2 } from './_internal/vietnamLandmarksGen2';
 import { buildVietnamTransitLandmarks } from './_internal/vietnamTransitLandmarks';
@@ -231,6 +232,19 @@ function tickLandmarkAnim(
   }
 }
 
+const TRANSIT_LANDMARK_BUILDERS: Record<MapId, (b: LandmarkBuckets) => void> = {
+  vietnam: buildVietnamTransitLandmarks,
+  international: buildInternationalTransitLandmarks,
+};
+
+const STREET_LANDMARK_BUILDERS: Record<
+  MapId,
+  (mats: LandmarkMaterials, anim: LandmarkAnimRig) => THREE.Group
+> = {
+  vietnam: buildVietnamLandmarksGen2,
+  international: buildWorldLandmarksGen2,
+};
+
 /** 44/44 unique 3D architectural landmarks per map with batched Gen-2 procedural PBR meshes. */
 export function LandmarksLayer({ mapId }: LandmarksLayerProps) {
   const mats = useMemo(() => createLandmarkMaterials(), []);
@@ -244,17 +258,10 @@ export function LandmarksLayer({ mapId }: LandmarksLayerProps) {
   const { gen2Group, anim } = useMemo(() => {
     const b: LandmarkBuckets = { matte: [], accent: [], emissive: [] };
     buildCornerLandmarks(b);
-    if (mapId === 'vietnam') {
-      buildVietnamTransitLandmarks(b);
-    } else {
-      buildInternationalTransitLandmarks(b);
-    }
+    TRANSIT_LANDMARK_BUILDERS[mapId](b);
 
     const landmarkAnim: LandmarkAnimRig = { halos: [], flames: [], spinners: [] };
-    const rawStreetGroup =
-      mapId === 'vietnam'
-        ? buildVietnamLandmarksGen2(mats, landmarkAnim)
-        : buildWorldLandmarksGen2(mats, landmarkAnim);
+    const rawStreetGroup = STREET_LANDMARK_BUILDERS[mapId](mats, landmarkAnim);
     const streetGroup = optimizeLandmarkGroup(rawStreetGroup, mats, landmarkAnim, {
       matte: mergeColoredParts(b.matte),
       accent: mergeColoredParts(b.accent),

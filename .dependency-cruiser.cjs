@@ -27,7 +27,7 @@ module.exports = {
       severity: 'error',
       from: { path: '^(packages|apps)/([^/]+)/src/' },
       to: {
-        path: '^packages/[^/]+/src/(?!index\\.ts$|primitives/index\\.ts$)',
+        path: '^packages/[^/]+/src/(?!index\\.ts$|primitives/index\\.ts$|tabletop/index\\.ts$)',
         pathNot: '^$1/$2/src/',
       },
     },
@@ -51,7 +51,26 @@ module.exports = {
       severity: 'error',
       from: { path: '^packages/shared/' },
       to: {
-        path: '^(packages/(engine|audio|scene-3d|ui)|apps/|node_modules/(react|react-dom|three|@react-three|zod))',
+        path: '^(packages/(game-core|game-(?!core/)[^/]+|engine|audio|scene-3d|ui|games)|apps/|node_modules/(react|react-dom|three|@react-three|zod))',
+      },
+    },
+    {
+      name: 'game-core-must-be-pure',
+      comment: '@bil/game-core must remain 100% pure TypeScript + Zod without game plugins or presentation packages.',
+      severity: 'error',
+      from: { path: '^packages/game-core/' },
+      to: {
+        path: '^(packages/(game-(?!core/)[^/]+|engine|audio|scene-3d|ui|games)|apps/|node_modules/(react|react-dom|three|@react-three))',
+      },
+    },
+    {
+      name: 'game-plugins-must-be-pure-and-isolated',
+      comment: 'Game plugin engines must be pure TS + Zod and must not import presentation packages or sibling games.',
+      severity: 'error',
+      from: { path: '^packages/game-(?!core/)([^/]+)/' },
+      to: {
+        path: '^(packages/(engine|audio|scene-3d|ui|game-(?!core/)[^/]+)|apps/|node_modules/(react|react-dom|three|@react-three))',
+        pathNot: '^packages/game-$1/',
       },
     },
     {
@@ -101,6 +120,7 @@ module.exports = {
     },
   ],
   options: {
+    exclude: { path: '(^|/)dist/' },
     doNotFollow: { path: 'node_modules' },
     tsConfig: { fileName: 'tsconfig.base.json' },
     enhancedResolveOptions: {

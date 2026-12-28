@@ -1,3 +1,5 @@
+import { clamp, formatMoney } from '@bil/shared';
+
 /** Props for the clamped integer cash input and quick-increment chip group. */
 export interface CashInputGroupProps {
   label: string;
@@ -25,12 +27,7 @@ export function CashInputGroup({
     <>
       <label className="mt-2 block text-xs font-medium text-amber-200/80">
         <span>
-          {label} (max{' '}
-          <span className="tabular-nums">
-            {currencySymbol}
-            {max}
-          </span>
-          )
+          {label} (max <span className="tabular-nums">{formatMoney(max, currencySymbol)}</span>)
         </span>
         <input
           type="number"
@@ -39,8 +36,7 @@ export function CashInputGroup({
           max={max}
           value={value}
           onChange={(e) => {
-            const clamped = Math.max(0, Math.min(max, Math.floor(Number(e.target.value) || 0)));
-            onChange(clamped);
+            onChange(clamp(Math.floor(Number(e.target.value) || 0), 0, max));
           }}
           className="game-panel-inset mt-1 w-full rounded-lg px-2.5 py-1.5 text-sm font-semibold text-amber-50 tabular-nums transition-colors focus:border-amber-400/70 focus:outline-none focus:ring-2 focus:ring-amber-400/40"
         />
@@ -54,8 +50,7 @@ export function CashInputGroup({
             onClick={() => onChange(Math.min(max, value + inc))}
             className="game-chip border-amber-300/60 border-b-amber-900 bg-gradient-to-b from-amber-600/90 to-amber-800/95 px-2.5 py-0.5 text-[11px] text-amber-50 tabular-nums"
           >
-            +{currencySymbol}
-            {inc}
+            {formatMoney(inc, currencySymbol, { signed: true })}
           </button>
         ))}
         <button

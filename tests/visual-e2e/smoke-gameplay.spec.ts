@@ -10,8 +10,8 @@ test.describe('Smoke Gameplay E2E', () => {
     });
     page.on('pageerror', (err) => errors.push(err.message));
 
-    await page.goto('/');
-    await expect(page.getByTestId('start-game-btn')).toBeVisible();
+    await page.goto('/games/monopoly');
+    await expect(page.getByTestId('start-game-btn')).toBeVisible({ timeout: 15_000 });
 
     // Start Vietnam game
     await page.getByTestId('map-option-vietnam').click();

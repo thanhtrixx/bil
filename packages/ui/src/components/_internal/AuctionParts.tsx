@@ -9,9 +9,17 @@ import {
   type PlayerState,
   type TileConfig,
 } from '@bil/engine';
+import { formatMoney } from '@bil/shared';
 import { useEffect, useState } from 'react';
 import { type UI_COPY, useT } from '../../i18n/translations';
-import { GameButton, GameIcon, KeycapHint, TitleDeedCard, TokenIcon } from '../../primitives';
+import {
+  GameButton,
+  GameIcon,
+  KeycapHint,
+  PlayerMedallion,
+  TitleDeedCard,
+  TokenIcon,
+} from '../../primitives';
 import { useNonEditableKeyDown } from './useHudKeyboardShortcuts';
 
 interface AuctionGroupContext {
@@ -111,22 +119,17 @@ function AuctionHighestBidPlaque({
       </div>
 
       <div className="game-font-display my-2 text-3xl font-extrabold text-amber-300 tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)] sm:text-4xl">
-        {highestBidder ? `${currencySymbol}${auction.highestBid.toLocaleString()}` : t.noBidsYet}
+        {highestBidder ? formatMoney(auction.highestBid, currencySymbol) : t.noBidsYet}
       </div>
 
       {highestBidder ? (
         <div className="game-panel-inset inline-flex w-fit items-center gap-2 rounded-full px-3 py-1 text-xs font-bold text-amber-50">
-          <span
-            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-amber-200/60 text-white"
-            style={{ backgroundColor: highestBidder.color }}
-          >
-            <TokenIcon token={highestBidder.token} className="h-3 w-3" />
-          </span>
+          <PlayerMedallion player={highestBidder} size="xs" className="border-amber-200/60" />
           <span>{highestBidder.name}</span>
         </div>
       ) : (
         <div className="text-xs font-medium text-amber-200/60">
-          {t.auctionMinBid}: {currencySymbol}10
+          {t.auctionMinBid}: {formatMoney(10, currencySymbol)}
         </div>
       )}
     </div>
@@ -162,12 +165,7 @@ function BidderPaddlesRow({
             key={p.id}
             className={`relative flex items-center gap-2 rounded-xl border px-2.5 py-2 text-xs transition-all ${paddleTone}`}
           >
-            <span
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-amber-200/50 text-white shadow-sm"
-              style={{ backgroundColor: p.color }}
-            >
-              <TokenIcon token={p.token} className="h-4 w-4" />
-            </span>
+            <PlayerMedallion player={p} size="md" className="border-amber-200/50" />
             <div className="min-w-0 flex-1">
               <div
                 className={`flex items-center gap-1 truncate font-bold ${passed ? 'text-amber-200/50 line-through' : 'text-amber-50'}`}
@@ -176,8 +174,7 @@ function BidderPaddlesRow({
                 {isLeading && <GameIcon name="crown" className="h-3 w-3 text-amber-300" />}
               </div>
               <div className="text-[11px] font-semibold text-amber-200/75 tabular-nums">
-                {currencySymbol}
-                {p.cash.toLocaleString()}
+                {formatMoney(p.cash, currencySymbol)}
               </div>
             </div>
             {passed && (
@@ -310,20 +307,14 @@ function AuctionBidControls({
     <div className="game-panel-inset space-y-3 rounded-2xl p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
-          <span
-            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-amber-200/50 text-white"
-            style={{ backgroundColor: currentBidder.color }}
-          >
-            <TokenIcon token={currentBidder.token} className="h-3 w-3" />
-          </span>
+          <PlayerMedallion player={currentBidder} size="xs" className="border-amber-200/50" />
           <span>
             {t.bidderTurn}: <span className="text-amber-300">{currentBidder.name}</span>
           </span>
         </div>
         <span className="text-[11px] font-medium text-amber-200/70 tabular-nums">
-          {t.minBidLabel}: {currencySymbol}
-          {minBid} · {t.lastStepLabel}: +{currencySymbol}
-          {customIncrement}
+          {t.minBidLabel}: {formatMoney(minBid, currencySymbol)} · {t.lastStepLabel}:{' '}
+          {formatMoney(customIncrement, currencySymbol, { signed: true })}
         </span>
       </div>
 
@@ -339,8 +330,7 @@ function AuctionBidControls({
           className="tabular-nums"
         >
           <span>
-            {t.auctionMinBid} ({currencySymbol}
-            {minBid})
+            {t.auctionMinBid} ({formatMoney(minBid, currencySymbol)})
           </span>
           <KeycapHint label="M" />
         </GameButton>
@@ -359,10 +349,7 @@ function AuctionBidControls({
               }}
               className={`game-chip inline-flex items-center gap-1 px-3 py-1.5 text-xs ${CHIP_STYLES[inc]}`}
             >
-              <span>
-                +{currencySymbol}
-                {inc}
-              </span>
+              <span>{formatMoney(inc, currencySymbol, { signed: true })}</span>
               <KeycapHint label={String(idx + 1)} />
             </button>
           );
@@ -421,9 +408,7 @@ function AuctionBidControls({
           </GameButton>
         )}
         <span className="ml-auto text-[11px] font-medium text-amber-200/65 tabular-nums">
-          {currencySymbol}
-          {minBid} – {currencySymbol}
-          {currentBidder.cash}
+          {formatMoney(minBid, currencySymbol)} – {formatMoney(currentBidder.cash, currencySymbol)}
         </span>
       </div>
     </div>
@@ -445,24 +430,15 @@ function AuctionDeedPreviewBody({
       <div className="space-y-0.5 text-[11px] text-[#3a2c22] tabular-nums">
         <div className="flex justify-between font-semibold">
           <span>{t.rentBase}</span>
-          <span>
-            {currencySymbol}
-            {tile.rents[0]}
-          </span>
+          <span>{formatMoney(tile.rents[0], currencySymbol)}</span>
         </div>
         <div className="flex justify-between text-[#5c4838]">
           <span>{t.rentMonopoly}</span>
-          <span>
-            {currencySymbol}
-            {tile.rents[0] * 2}
-          </span>
+          <span>{formatMoney(tile.rents[0] * 2, currencySymbol)}</span>
         </div>
         <div className="flex justify-between font-bold text-rose-800">
           <span>{t.hotel}</span>
-          <span>
-            {currencySymbol}
-            {tile.rents[5]}
-          </span>
+          <span>{formatMoney(tile.rents[5], currencySymbol)}</span>
         </div>
       </div>
     );
@@ -470,7 +446,7 @@ function AuctionDeedPreviewBody({
   if (tile.kind === 'station') {
     return (
       <div className="text-center text-[11px] font-semibold text-[#3a2c22] tabular-nums">
-        {t.stationRentLabel}: {tile.rents.map((r) => `${currencySymbol}${r}`).join(' / ')}
+        {t.stationRentLabel}: {tile.rents.map((r) => formatMoney(r, currencySymbol)).join(' / ')}
       </div>
     );
   }
@@ -508,8 +484,7 @@ function ProxyAutoBidBar({
         <span className="flex items-center gap-1.5 font-bold text-amber-200 tabular-nums">
           <GameIcon name="bolt" className="h-3.5 w-3.5 text-amber-300" />
           <span>
-            {t.auctionAutoBidActive}: {currencySymbol}
-            {autoBidMax.toLocaleString()}
+            {t.auctionAutoBidActive}: {formatMoney(autoBidMax, currencySymbol)}
           </span>
         </span>
         <GameButton
@@ -653,8 +628,7 @@ function getAuctionPriceBadge(tile: TileConfig, currencySymbol: string) {
   if (!('price' in tile)) return undefined;
   return (
     <span className="inline-flex rounded-full border border-amber-200/50 bg-[#231b15]/80 px-2 py-0.5 text-[11px] font-extrabold text-amber-200 tabular-nums">
-      {currencySymbol}
-      {tile.price}
+      {formatMoney(tile.price, currencySymbol)}
     </span>
   );
 }

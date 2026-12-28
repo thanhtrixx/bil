@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Generate or verify SYMBOL_CATALOG.md of exported TypeScript symbols across workspace packages.
- * Usage: node scripts/gen-catalog.ts [--check] [--strict-jsdoc] [--out <path>] [roots...]
+ * Generate, verify, or query SYMBOL_CATALOG.md of exported TypeScript symbols across workspace packages.
+ * Usage: node scripts/gen-catalog.ts [--check] [--strict-jsdoc] [--find <terms...>] [--pkg <name>] [--out <path>] [roots...]
  */
 
 import fs from 'node:fs';
@@ -10,6 +10,7 @@ import process from 'node:process';
 import ts from 'typescript';
 import {
   collectFiles,
+  collectNamedExportsFromIndex,
   getLineNumber,
   getNamedExportNames,
   PACKAGE_ENTRY_POINTS,
@@ -25,6 +26,12 @@ type TypeLikeDecl = ts.InterfaceDeclaration | ts.TypeAliasDeclaration | ts.EnumD
 const K = ts.SyntaxKind;
 const DEFAULT_ROOTS = [
   'packages/shared/src',
+  'packages/game-core/src',
+  'packages/game-uno/src',
+  'packages/game-bau-cua/src',
+  'packages/game-lo-to/src',
+  'packages/game-tien-len/src',
+  'packages/game-xi-dach/src',
   'packages/engine/src',
   'packages/audio/src',
   'packages/scene-3d/src',
@@ -57,6 +64,9 @@ interface CliOptions {
   output: string;
   check: boolean;
   strictJsdoc: boolean;
+  findMode: boolean;
+  findTerms: string[];
+  pkgFilter: string | null;
 }
 
 interface MissingJsDoc {
@@ -71,22 +81,42 @@ interface CatalogResult {
   missingJsDoc: MissingJsDoc[];
 }
 
-function readOutFlag(argv: string[], i: number, arg: string): { value: string; step: number } {
-  if (arg.startsWith('--out=')) return { value: arg.slice(6), step: 0 };
+function readFlagValue(
+  argv: string[],
+  i: number,
+  arg: string,
+  prefix: string,
+): { value: string; step: number } {
+  if (arg.startsWith(`${prefix}=`)) return { value: arg.slice(prefix.length + 1), step: 0 };
   const next = argv[i + 1];
   if (!next) throw new Error(`Missing value for ${arg}`);
   return { value: next, step: 1 };
 }
 
+function applyValueFlag(argv: string[], i: number, opts: CliOptions): number | null {
+  const arg = argv[i]!;
+  if (arg === '--pkg' || arg.startsWith('--pkg=')) {
+    const parsed = readFlagValue(argv, i, arg, '--pkg');
+    opts.pkgFilter = parsed.value;
+    return parsed.step;
+  }
+  if (arg === '--out' || arg === '-o' || arg.startsWith('--out=')) {
+    const parsed = readFlagValue(argv, i, arg, '--out');
+    opts.output = parsed.value;
+    return parsed.step;
+  }
+  return null;
+}
+
 function applyCliArg(argv: string[], i: number, opts: CliOptions): number {
+  const valStep = applyValueFlag(argv, i, opts);
+  if (valStep !== null) return valStep;
   const arg = argv[i]!;
   if (arg === '--check' || arg === '-c') opts.check = true;
   else if (arg === '--strict-jsdoc') opts.strictJsdoc = true;
-  else if (arg === '--out' || arg === '-o' || arg.startsWith('--out=')) {
-    const parsed = readOutFlag(argv, i, arg);
-    opts.output = parsed.value;
-    return parsed.step;
-  } else if (arg.startsWith('-')) throw new Error(`Unknown option: ${arg}`);
+  else if (arg === '--find' || arg === '-f') opts.findMode = true;
+  else if (arg.startsWith('-')) throw new Error(`Unknown option: ${arg}`);
+  else if (opts.findMode) opts.findTerms.push(arg);
   else opts.roots.push(arg);
   return 0;
 }
@@ -97,6 +127,9 @@ function parseCliArgs(argv: string[]): CliOptions {
     output: 'SYMBOL_CATALOG.md',
     check: false,
     strictJsdoc: false,
+    findMode: false,
+    findTerms: [],
+    pkgFilter: null,
   };
   for (let i = 0; i < argv.length; i++) i += applyCliArg(argv, i, opts);
   if (opts.roots.length === 0) opts.roots = DEFAULT_ROOTS;
@@ -354,20 +387,50 @@ function collectPublicPackageMap(cache: SfCache): PkgMap {
   return map;
 }
 
+function resolvePkgLabel(fp: string, fileToPkgs: PkgMap): string {
+  const abs = path.resolve(fp);
+  const pkgs = fileToPkgs.get(abs);
+  if (pkgs?.size) return Array.from(pkgs).sort().join(', ');
+  const rel = toPosixRel(abs);
+  if (rel.startsWith('packages/') || rel.startsWith('apps/')) {
+    const [kind, name] = rel.split('/');
+    return `${kind}/${name}`;
+  }
+  return rel;
+}
+
 function formatSectionTag(fp: string, fileToPkgs: PkgMap): string {
   const abs = path.resolve(fp);
   const pkgs = fileToPkgs.get(abs);
-  if (pkgs?.size)
+  if (pkgs?.size) {
     return ` *(public: ${Array.from(pkgs)
       .sort()
       .map((p) => `\`${p}\``)
       .join(', ')})*`;
+  }
   const rel = toPosixRel(abs);
   if (rel.startsWith('packages/') || rel.startsWith('apps/')) {
-    const [kind, name] = rel.split('/');
-    return ` *(internal to \`${kind}/${name}\`)*`;
+    return ` *(internal to \`${resolvePkgLabel(fp, fileToPkgs)}\`)*`;
   }
   return '';
+}
+
+function buildPackageQuickReference(cache: SfCache): string[] {
+  const rows = [
+    '## Public Package Quick-Reference',
+    '',
+    '| Package | Entry Point | Exported Symbols |',
+    '| :--- | :--- | ---: |',
+  ];
+  for (const { pkgName, entryFile } of PACKAGE_ENTRY_POINTS) {
+    const count = collectNamedExportsFromIndex(
+      path.resolve(process.cwd(), entryFile),
+      cache,
+    ).length;
+    rows.push(`| \`${pkgName}\` | \`${entryFile}\` | ${count} |`);
+  }
+  rows.push('');
+  return rows;
 }
 
 function collectReexports(fp: string, sf: ts.SourceFile, cache: SfCache): string[] {
@@ -391,7 +454,9 @@ function buildCatalogMarkdown(roots: string[]): CatalogResult {
     '',
     '> Auto-generated by `scripts/gen-catalog.ts`. Do not edit manually.',
     '> Read this catalog BEFORE creating new helpers, types, schemas, or UI primitives.',
+    '> **Fast Lookup**: Run `pnpm run catalog:find <query>` (or `--pkg <pkgName>`) to search symbols in <1s.',
     '',
+    ...buildPackageQuickReference(cache),
   ];
   let symbolCount = 0;
   const missingJsDoc: MissingJsDoc[] = [];
@@ -467,7 +532,59 @@ function verifyCatalog(
   );
 }
 
+function parseEntryLine(entry: string): { sig: string; line: string; doc: string } | null {
+  const m = /^\s*- `(.+)` \(L(\d+)\) — (.+)$/.exec(entry);
+  if (!m) return null;
+  return { sig: m[1]!, line: m[2]!, doc: m[3]! };
+}
+
+function collectFileMatches(
+  fp: string,
+  pkgLabel: string,
+  terms: string[],
+  cache: SfCache,
+): string[] {
+  const sf = parseTsFile(fp, cache);
+  const fileRel = toPosixRel(fp);
+  const matches: string[] = [];
+  for (const raw of [...collectDirectEntries(sf), ...collectReexports(fp, sf, cache)]) {
+    const parsed = parseEntryLine(raw);
+    if (!parsed) continue;
+    const haystack = `${pkgLabel} ${fileRel} ${parsed.sig} ${parsed.doc}`.toLowerCase();
+    if (terms.every((t) => haystack.includes(t))) {
+      matches.push(`[${pkgLabel}] ${fileRel}:${parsed.line} — ${parsed.sig} — ${parsed.doc}`);
+    }
+  }
+  return matches;
+}
+
+function queryCatalog(opts: CliOptions): void {
+  const terms = opts.findTerms.flatMap((t) => t.trim().toLowerCase().split(/\s+/)).filter(Boolean);
+  const pkgFilter = opts.pkgFilter?.toLowerCase() ?? null;
+  if (terms.length === 0 && !pkgFilter) {
+    console.error('Usage: pnpm run catalog:find <terms...> [--pkg <pkgName>]');
+    process.exit(1);
+  }
+  const cache: SfCache = new Map();
+  const fileToPkgs = collectPublicPackageMap(cache);
+  const matches: string[] = [];
+  for (const fp of collectSourceFiles(opts.roots)) {
+    const pkgLabel = resolvePkgLabel(fp, fileToPkgs);
+    if (pkgFilter && !pkgLabel.toLowerCase().includes(pkgFilter)) continue;
+    matches.push(...collectFileMatches(fp, pkgLabel, terms, cache));
+  }
+  if (matches.length === 0) {
+    console.log('No matching symbols found.');
+    return;
+  }
+  for (const m of matches) console.log(m);
+}
+
 function run(opts: CliOptions): void {
+  if (opts.findMode || opts.pkgFilter !== null) {
+    queryCatalog(opts);
+    return;
+  }
   const outPath = path.resolve(process.cwd(), opts.output);
   const outRel = toPosixRel(outPath);
   const res = buildCatalogMarkdown(opts.roots);

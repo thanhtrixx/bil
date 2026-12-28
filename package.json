@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#ast-utils": "./scripts/_astUtils.ts"
+    "#ast-utils": "./scripts/_astUtils.ts",
+    "#doc-drift": "./scripts/_docDriftGuard.ts",
+    "#health-guards": "./scripts/_healthGuards.ts"
   },
   "packageManager": "pnpm@10.0.0",
   "scripts": {
@@ -12,6 +14,7 @@
     "build": "pnpm -r build",
     "catalog": "node scripts/gen-catalog.ts",
     "catalog:check": "node scripts/gen-catalog.ts --check --strict-jsdoc",
+    "catalog:find": "node scripts/gen-catalog.ts --find",
     "lint": "biome check --write packages apps scripts tests",
     "lint:ci": "biome ci packages apps scripts tests",
     "types": "pnpm -r typecheck && tsc -p tsconfig.tools.json --noEmit",
@@ -20,13 +23,23 @@
     "dead": "knip",
     "dup": "jscpd packages apps scripts",
     "health": "node scripts/check-code-health.ts",
+    "test:game-core": "pnpm --filter @bil/game-core test",
+    "test:game-uno": "pnpm --filter @bil/game-uno test",
+    "test:game-bau-cua": "pnpm --filter @bil/game-bau-cua test",
+    "test:game-lo-to": "pnpm --filter @bil/game-lo-to test",
+    "test:game-tien-len": "pnpm --filter @bil/game-tien-len test",
+    "test:game-xi-dach": "pnpm --filter @bil/game-xi-dach test",
     "test:engine": "pnpm --filter @bil/engine test",
     "test:worker": "pnpm --filter @bil/worker test",
     "test:shared": "pnpm --filter @bil/shared test",
+    "test:audio": "pnpm --filter @bil/audio test",
+    "test:scene-3d": "pnpm --filter @bil/scene-3d test",
     "test:ui": "pnpm --filter @bil/ui test",
     "test:web": "pnpm --filter @bil/web test",
-    "test:unit": "pnpm run test:engine && pnpm run test:worker && pnpm run test:shared && pnpm run test:ui && pnpm run test:web",
+    "test:unit": "pnpm run test:game-core && pnpm run test:game-uno && pnpm run test:game-bau-cua && pnpm run test:game-lo-to && pnpm run test:game-tien-len && pnpm run test:game-xi-dach && pnpm run test:engine && pnpm run test:worker && pnpm run test:shared && pnpm run test:audio && pnpm run test:scene-3d && pnpm run test:ui && pnpm run test:web",
     "test:visual": "playwright test",
+    "precommit": "pnpm run catalog:check && pnpm run lint:ci && pnpm run arch && pnpm run health",
+    "prepare": "git config core.hooksPath .githooks || true",
     "check": "pnpm run catalog && pnpm run lint && pnpm run types && pnpm run arch && pnpm run dead && pnpm run dup && pnpm run health && pnpm run test:unit",
     "check:ci": "pnpm run catalog:check && pnpm run lint:ci && pnpm run types && pnpm run arch && pnpm run dead && pnpm run dup && pnpm run health && pnpm run test:unit",
     "verify:all": "pnpm run check:ci && pnpm run build && pnpm run test:visual"

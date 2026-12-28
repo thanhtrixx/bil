@@ -13,6 +13,12 @@
   "dependencies": {
     "@bil/audio": "workspace:*",
     "@bil/engine": "workspace:*",
+    "@bil/game-bau-cua": "workspace:*",
+    "@bil/game-core": "workspace:*",
+    "@bil/game-lo-to": "workspace:*",
+    "@bil/game-tien-len": "workspace:*",
+    "@bil/game-uno": "workspace:*",
+    "@bil/game-xi-dach": "workspace:*",
     "@bil/scene-3d": "workspace:*",
     "@bil/shared": "workspace:*",
     "@bil/ui": "workspace:*",

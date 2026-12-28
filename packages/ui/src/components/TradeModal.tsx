@@ -9,9 +9,10 @@ import {
   type TradeOffer,
   validateTradeOffer,
 } from '@bil/engine';
+import { formatMoney } from '@bil/shared';
 import { useEffect, useRef, useState } from 'react';
 import { translateRuleReason, type UI_COPY, useT } from '../i18n/translations';
-import { GameButton, GameIcon, TokenIcon } from '../primitives';
+import { GameButton, GameIcon, PlayerMedallion } from '../primitives';
 import type { TradePrefill } from '../types';
 import type { CommandDispatch } from './_internal/propertyActions';
 import {
@@ -172,16 +173,10 @@ function TradePartnerSelector({
                 : 'game-btn-wood'
             }`}
           >
-            <span
-              className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-white/40 text-white"
-              style={{ backgroundColor: p.color }}
-            >
-              <TokenIcon token={p.token} className="h-3 w-3" />
-            </span>
+            <PlayerMedallion player={p} size="xs" className="border-white/40" />
             <span>{p.name}</span>
             <span className={`tabular-nums ${selected ? 'text-[#3a2508]' : 'text-amber-200/75'}`}>
-              ({currencySymbol}
-              {p.cash})
+              ({formatMoney(p.cash, currencySymbol)})
             </span>
           </button>
         );

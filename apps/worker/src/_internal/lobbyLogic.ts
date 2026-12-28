@@ -1,38 +1,63 @@
-import {
-  BOT_PERSONALITIES,
-  type BotPersonality,
-  type CreateRoomBody,
-  DEFAULT_HOUSE_RULES,
-  type HouseRulesConfig,
-  type MapId,
-  type RoomSeat,
-  type TokenKind,
-} from '@bil/engine';
+import type { AnyGameDefinition, GenericCreateRoomBody, GenericRoomSeat } from '@bil/game-core';
+import { BOT_PERSONALITIES, type BotPersonality, PLAYER_COLORS, TOKEN_KINDS } from '@bil/shared';
 import {
   DEFAULT_TURN_TIMER_SECONDS,
   findSeat,
   generateSeatToken,
+  pickUnusedAvatar,
   pickUnusedColor,
-  pickUnusedToken,
   type RoomActionResult,
   type RoomInternalState,
   requireHostLobby,
+  resolveValidatedConfig,
 } from './roomTypes';
 
-/** Create a fresh lobby RoomInternalState with the host seated at index 0. */
+function resetSeatAfk(seats: readonly GenericRoomSeat[]): GenericRoomSeat[] {
+  return seats.map((s) => ({ ...s, afkConsecutiveTurns: 0, botTakeover: false }));
+}
+
+function reconnectSeat(
+  room: RoomInternalState,
+  seatToken: string,
+  nowMs: number,
+): RoomActionResult<{ playerId: string; seatToken: string; isHost: boolean }> {
+  const entry = Object.entries(room.seatTokens).find(([, tok]) => tok === seatToken);
+  if (!entry) {
+    return { ok: false, code: 'INVALID_SEAT_TOKEN', message: 'Invalid or expired seat token.' };
+  }
+  const [playerId, matchedToken] = entry;
+  const seat = findSeat(room, playerId);
+  if (!seat) {
+    return { ok: false, code: 'SEAT_NOT_FOUND', message: 'Seat no longer exists.' };
+  }
+  const seats = room.seats.map((s) => (s.playerId === playerId ? { ...s, connected: true } : s));
+  return {
+    ok: true,
+    room: { ...room, seats, version: room.version + 1, lastActivityMs: nowMs },
+    playerId,
+    seatToken: matchedToken,
+    isHost: seat.isHost,
+  };
+}
+
+/** Create a fresh lobby RoomInternalState for the given game plugin with the host seated at index 0. */
 export function createInitialRoom(
   roomCode: string,
-  options: CreateRoomBody,
+  options: GenericCreateRoomBody,
+  def: AnyGameDefinition,
   nowMs: number,
-): { room: RoomInternalState; hostPlayerId: string; hostSeatToken: string } {
+): RoomActionResult<{ hostPlayerId: string; hostSeatToken: string }> {
+  const resolved = resolveValidatedConfig(def, options.gameConfig);
+  if (!resolved.ok) return resolved;
+
   const hostPlayerId = `p-${crypto.randomUUID().slice(0, 8)}`;
   const hostSeatToken = generateSeatToken();
-  const hostSeat: RoomSeat = {
+  const hostSeat: GenericRoomSeat = {
     seatIndex: 0,
     playerId: hostPlayerId,
     name: options.hostName ?? 'Host',
-    token: options.token ?? 'tophat',
-    color: options.color ?? '#ef4444',
+    avatar: options.avatar ?? TOKEN_KINDS[0],
+    color: options.color ?? PLAYER_COLORS[0],
     isBot: false,
     connected: false,
     isHost: true,
@@ -40,64 +65,55 @@ export function createInitialRoom(
     botTakeover: false,
   };
 
-  const room: RoomInternalState = {
-    roomCode,
-    status: 'lobby',
-    mapId: options.mapId ?? 'vietnam',
-    houseRules: { ...DEFAULT_HOUSE_RULES, ...options.houseRules },
-    turnTimerSeconds: options.turnTimerSeconds ?? DEFAULT_TURN_TIMER_SECONDS,
-    seats: [hostSeat],
-    seatTokens: { [hostPlayerId]: hostSeatToken },
-    gameState: null,
-    turnDeadlineMs: null,
-    timerExtendedThisTurn: false,
-    version: 1,
-    lastActivityMs: nowMs,
+  return {
+    ok: true,
+    room: {
+      roomCode,
+      gameId: def.id,
+      status: 'lobby',
+      gameConfig: resolved.config,
+      turnTimerSeconds: options.turnTimerSeconds ?? DEFAULT_TURN_TIMER_SECONDS,
+      seats: [hostSeat],
+      seatTokens: { [hostPlayerId]: hostSeatToken },
+      gameState: null,
+      turnDeadlineMs: null,
+      timerExtendedThisTurn: false,
+      version: 1,
+      lastActivityMs: nowMs,
+    },
+    hostPlayerId,
+    hostSeatToken,
   };
-
-  return { room, hostPlayerId, hostSeatToken };
 }
 
-/** Join a room as a new player or reconnect using an existing seatToken. */
+/** Join a room as a new seated player or reconnect using an existing seatToken. */
 export function joinRoom(
   room: RoomInternalState,
-  payload: { name: string; token?: TokenKind; color?: string; seatToken?: string },
+  def: AnyGameDefinition,
+  payload: { name: string; avatar?: string; color?: string; seatToken?: string },
   nowMs: number,
 ): RoomActionResult<{ playerId: string; seatToken: string; isHost: boolean }> {
   if (payload.seatToken) {
-    const entry = Object.entries(room.seatTokens).find(([, tok]) => tok === payload.seatToken);
-    if (!entry) {
-      return { ok: false, code: 'INVALID_SEAT_TOKEN', message: 'Invalid or expired seat token.' };
-    }
-    const [playerId, seatToken] = entry;
-    const seat = findSeat(room, playerId);
-    if (!seat) {
-      return { ok: false, code: 'SEAT_NOT_FOUND', message: 'Seat no longer exists.' };
-    }
-    const seats = room.seats.map((s) => (s.playerId === playerId ? { ...s, connected: true } : s));
-    return {
-      ok: true,
-      room: { ...room, seats, version: room.version + 1, lastActivityMs: nowMs },
-      playerId,
-      seatToken,
-      isHost: seat.isHost,
-    };
+    return reconnectSeat(room, payload.seatToken, nowMs);
   }
-
   if (room.status !== 'lobby') {
     return { ok: false, code: 'ROOM_STARTED', message: 'Match has already started.' };
   }
-  if (room.seats.length >= 6) {
-    return { ok: false, code: 'ROOM_FULL', message: 'Room is full (max 6 players).' };
+  if (room.seats.length >= def.capabilities.maxPlayers) {
+    return {
+      ok: false,
+      code: 'ROOM_FULL',
+      message: `Room is full (max ${def.capabilities.maxPlayers} players).`,
+    };
   }
 
   const playerId = `p-${crypto.randomUUID().slice(0, 8)}`;
   const seatToken = generateSeatToken();
-  const newSeat: RoomSeat = {
+  const newSeat: GenericRoomSeat = {
     seatIndex: room.seats.length,
     playerId,
     name: payload.name.trim(),
-    token: pickUnusedToken(room.seats, payload.token),
+    avatar: pickUnusedAvatar(room.seats, payload.avatar),
     color: pickUnusedColor(room.seats, payload.color),
     isBot: false,
     connected: true,
@@ -121,18 +137,17 @@ export function joinRoom(
   };
 }
 
-/** Update a player's own name, token, or color while in lobby. */
+/** Update a player's own name, avatar, color, or teamId while in the lobby. */
 export function updateSeat(
   room: RoomInternalState,
   playerId: string,
-  payload: { name?: string; token?: TokenKind; color?: string },
+  payload: { name?: string; avatar?: string; color?: string; teamId?: string },
   nowMs: number,
 ): RoomActionResult {
   if (room.status !== 'lobby') {
     return { ok: false, code: 'INVALID_PHASE', message: 'Cannot edit seat after game starts.' };
   }
-  const seat = findSeat(room, playerId);
-  if (!seat) {
+  if (!findSeat(room, playerId)) {
     return { ok: false, code: 'SEAT_NOT_FOUND', message: 'Seat not found.' };
   }
   const seats = room.seats.map((s) =>
@@ -140,8 +155,9 @@ export function updateSeat(
       ? {
           ...s,
           name: payload.name?.trim() || s.name,
-          token: payload.token ?? s.token,
+          avatar: payload.avatar ?? s.avatar,
           color: payload.color ?? s.color,
+          teamId: payload.teamId ?? s.teamId,
         }
       : s,
   );
@@ -151,24 +167,29 @@ export function updateSeat(
   };
 }
 
-/** Update room map, house rules, or turn timer (host only, lobby only). */
+/** Update turn timer or validated gameConfig patch while in the lobby (host only). */
 export function updateRoomConfig(
   room: RoomInternalState,
+  def: AnyGameDefinition,
   actorId: string,
-  payload: { mapId?: MapId; houseRules?: Partial<HouseRulesConfig>; turnTimerSeconds?: number },
+  payload: { turnTimerSeconds?: number; gameConfig?: unknown },
   nowMs: number,
 ): RoomActionResult {
   const err = requireHostLobby(room, actorId);
   if (err) return err;
 
+  let nextConfig = room.gameConfig;
+  if (payload.gameConfig !== undefined) {
+    const resolved = resolveValidatedConfig(def, payload.gameConfig, room.gameConfig);
+    if (!resolved.ok) return resolved;
+    nextConfig = resolved.config;
+  }
+
   return {
     ok: true,
     room: {
       ...room,
-      mapId: payload.mapId ?? room.mapId,
-      houseRules: payload.houseRules
-        ? { ...room.houseRules, ...payload.houseRules }
-        : room.houseRules,
+      gameConfig: nextConfig,
       turnTimerSeconds: payload.turnTimerSeconds ?? room.turnTimerSeconds,
       version: room.version + 1,
       lastActivityMs: nowMs,
@@ -176,25 +197,75 @@ export function updateRoomConfig(
   };
 }
 
-/** Add an AI bot seat to the lobby (host only, max 6 seats). */
+/** Switch the room to another registered game plugin in lobby or after finish (host only). */
+export function switchRoomGame(
+  room: RoomInternalState,
+  targetDef: AnyGameDefinition,
+  actorId: string,
+  rawConfig: unknown,
+  nowMs: number,
+): RoomActionResult {
+  const seat = findSeat(room, actorId);
+  if (!seat?.isHost) {
+    return { ok: false, code: 'FORBIDDEN', message: 'Only the host can switch games.' };
+  }
+  if (room.status !== 'lobby' && room.status !== 'finished') {
+    return { ok: false, code: 'INVALID_PHASE', message: 'Cannot switch games during a match.' };
+  }
+  if (room.seats.length > targetDef.capabilities.maxPlayers) {
+    return {
+      ok: false,
+      code: 'TOO_MANY_PLAYERS',
+      message: `Target game supports at most ${targetDef.capabilities.maxPlayers} players.`,
+    };
+  }
+  const resolved = resolveValidatedConfig(targetDef, rawConfig);
+  if (!resolved.ok) return resolved;
+
+  return {
+    ok: true,
+    room: {
+      ...room,
+      gameId: targetDef.id,
+      gameConfig: resolved.config,
+      status: 'lobby',
+      seats: resetSeatAfk(room.seats),
+      gameState: null,
+      turnDeadlineMs: null,
+      timerExtendedThisTurn: false,
+      version: room.version + 1,
+      lastActivityMs: nowMs,
+    },
+  };
+}
+
+/** Add an AI bot seat to the lobby if supported by the active game plugin (host only). */
 export function addBotSeat(
   room: RoomInternalState,
+  def: AnyGameDefinition,
   actorId: string,
   personality: BotPersonality | undefined,
   nowMs: number,
 ): RoomActionResult {
   const err = requireHostLobby(room, actorId);
   if (err) return err;
-  if (room.seats.length >= 6) {
-    return { ok: false, code: 'ROOM_FULL', message: 'Room is full (max 6 players).' };
+  if (!def.capabilities.supportsBots) {
+    return { ok: false, code: 'BOTS_DISABLED', message: 'Bots are not supported for this game.' };
+  }
+  if (room.seats.length >= def.capabilities.maxPlayers) {
+    return {
+      ok: false,
+      code: 'ROOM_FULL',
+      message: `Room is full (max ${def.capabilities.maxPlayers} players).`,
+    };
   }
 
   const botCount = room.seats.filter((s) => s.isBot).length;
-  const botSeat: RoomSeat = {
+  const botSeat: GenericRoomSeat = {
     seatIndex: room.seats.length,
     playerId: `bot-${crypto.randomUUID().slice(0, 8)}`,
     name: `Bot ${botCount + 1}`,
-    token: pickUnusedToken(room.seats),
+    avatar: pickUnusedAvatar(room.seats),
     color: pickUnusedColor(room.seats),
     isBot: true,
     personality: personality ?? BOT_PERSONALITIES[botCount % BOT_PERSONALITIES.length]!,
@@ -273,18 +344,12 @@ export function rematchRoom(
     return { ok: false, code: 'INVALID_PHASE', message: 'Match is not finished yet.' };
   }
 
-  const seats = room.seats.map((s) => ({
-    ...s,
-    afkConsecutiveTurns: 0,
-    botTakeover: false,
-  }));
-
   return {
     ok: true,
     room: {
       ...room,
       status: 'lobby',
-      seats,
+      seats: resetSeatAfk(room.seats),
       gameState: null,
       turnDeadlineMs: null,
       timerExtendedThisTurn: false,

@@ -6,7 +6,8 @@ import {
   type Language,
   type TradeOffer,
 } from '@bil/engine';
-import { UI_COPY } from '../../i18n/translations';
+import { formatMoney } from '@bil/shared';
+import { translateTradeRejectReason, UI_COPY } from '../../i18n/translations';
 import type { LogCategory } from '../../types';
 
 export interface FormattedEventEntry {
@@ -45,10 +46,10 @@ function formatTradeSide(
   lang: Language,
 ): string {
   const parts: string[] = [];
-  if (cash > 0) parts.push(`$${cash}`);
+  if (cash > 0) parts.push(formatMoney(cash, board.currencySymbol));
   if (tileIndices.length > 0) parts.push(joinTileNames(tileIndices, board, lang));
   if (jailCards > 0) parts.push(formatJailCardsLabel(jailCards, lang));
-  return parts.length > 0 ? parts.join(' + ') : '$0';
+  return parts.length > 0 ? parts.join(' + ') : formatMoney(0, board.currencySymbol);
 }
 
 function formatTradeSummary(offer: TradeOffer, state: GameState, lang: Language): string {
@@ -110,17 +111,6 @@ function formatCreditorLabel(creditorId: string, ctx: EventFormatContext): strin
   return ctx.nameOf(creditorId);
 }
 
-function formatTradeRejectReason(
-  reason: Extract<DomainEvent, { type: 'TRADE_REJECTED' }>['reason'],
-  t: (typeof UI_COPY)[Language],
-): string {
-  if (reason === 'low_value') return ` — ${t.tradeRejectReasonLowValue}`;
-  if (reason === 'protects_monopoly') return ` — ${t.tradeRejectReasonMonopoly}`;
-  if (reason === 'not_for_sale') return ` — ${t.tradeRejectReasonNotForSale}`;
-  if (reason === 'muted_proposer') return ` — ${t.tradeRejectReasonMuted}`;
-  return '';
-}
-
 type EventFormatterMap = {
   [K in DomainEvent['type']]: (
     ev: Extract<DomainEvent, { type: K }>,
@@ -164,8 +154,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
   PASSED_GO: (ev, ctx) => ({
     text: bi(
       ctx,
-      `💵 ${ctx.nameOf(ev.playerId)} qua ô Xuất Phát và nhận $${ev.amount}.`,
-      `💵 ${ctx.nameOf(ev.playerId)} passed GO and collected $${ev.amount}.`,
+      `💵 ${ctx.nameOf(ev.playerId)} qua ô Xuất Phát và nhận ${formatMoney(ev.amount, ctx.board.currencySymbol)}.`,
+      `💵 ${ctx.nameOf(ev.playerId)} passed GO and collected ${formatMoney(ev.amount, ctx.board.currencySymbol)}.`,
     ),
     category: 'movement',
     playerIds: [ev.playerId],
@@ -173,8 +163,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
   PROPERTY_BOUGHT: (ev, ctx) => ({
     text: bi(
       ctx,
-      `🏠 ${ctx.nameOf(ev.playerId)} đã mua ${ctx.tileName(ev.tileIndex)} với giá $${ev.price}.`,
-      `🏠 ${ctx.nameOf(ev.playerId)} bought ${ctx.tileName(ev.tileIndex)} for $${ev.price}.`,
+      `🏠 ${ctx.nameOf(ev.playerId)} đã mua ${ctx.tileName(ev.tileIndex)} với giá ${formatMoney(ev.price, ctx.board.currencySymbol)}.`,
+      `🏠 ${ctx.nameOf(ev.playerId)} bought ${ctx.tileName(ev.tileIndex)} for ${formatMoney(ev.price, ctx.board.currencySymbol)}.`,
     ),
     category: 'build',
     playerIds: [ev.playerId],
@@ -193,8 +183,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
   AUCTION_BID: (ev, ctx) => ({
     text: bi(
       ctx,
-      `💰 ${ctx.nameOf(ev.playerId)} trả giá $${ev.amount} cho ${ctx.tileName(ev.tileIndex)}.`,
-      `💰 ${ctx.nameOf(ev.playerId)} bid $${ev.amount} on ${ctx.tileName(ev.tileIndex)}.`,
+      `💰 ${ctx.nameOf(ev.playerId)} trả giá ${formatMoney(ev.amount, ctx.board.currencySymbol)} cho ${ctx.tileName(ev.tileIndex)}.`,
+      `💰 ${ctx.nameOf(ev.playerId)} bid ${formatMoney(ev.amount, ctx.board.currencySymbol)} on ${ctx.tileName(ev.tileIndex)}.`,
     ),
     category: 'auction',
     playerIds: [ev.playerId],
@@ -213,8 +203,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
   AUCTION_WON: (ev, ctx) => ({
     text: bi(
       ctx,
-      `🔨 ${ctx.nameOf(ev.playerId)} thắng đấu giá ${ctx.tileName(ev.tileIndex)} với giá $${ev.amount}.`,
-      `🔨 ${ctx.nameOf(ev.playerId)} won auction for ${ctx.tileName(ev.tileIndex)} at $${ev.amount}.`,
+      `🔨 ${ctx.nameOf(ev.playerId)} thắng đấu giá ${ctx.tileName(ev.tileIndex)} với giá ${formatMoney(ev.amount, ctx.board.currencySymbol)}.`,
+      `🔨 ${ctx.nameOf(ev.playerId)} won auction for ${ctx.tileName(ev.tileIndex)} at ${formatMoney(ev.amount, ctx.board.currencySymbol)}.`,
     ),
     category: 'auction',
     playerIds: [ev.playerId],
@@ -233,8 +223,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
   RENT_PAID: (ev, ctx) => ({
     text: bi(
       ctx,
-      `💸 ${ctx.nameOf(ev.fromPlayerId)} trả $${ev.amount} tiền thuê tại ${ctx.tileName(ev.tileIndex)} cho ${ctx.nameOf(ev.toPlayerId)}.`,
-      `💸 ${ctx.nameOf(ev.fromPlayerId)} paid $${ev.amount} rent at ${ctx.tileName(ev.tileIndex)} to ${ctx.nameOf(ev.toPlayerId)}.`,
+      `💸 ${ctx.nameOf(ev.fromPlayerId)} trả ${formatMoney(ev.amount, ctx.board.currencySymbol)} tiền thuê tại ${ctx.tileName(ev.tileIndex)} cho ${ctx.nameOf(ev.toPlayerId)}.`,
+      `💸 ${ctx.nameOf(ev.fromPlayerId)} paid ${formatMoney(ev.amount, ctx.board.currencySymbol)} rent at ${ctx.tileName(ev.tileIndex)} to ${ctx.nameOf(ev.toPlayerId)}.`,
     ),
     category: 'rent',
     playerIds: [ev.fromPlayerId, ev.toPlayerId],
@@ -243,8 +233,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
   TAX_PAID: (ev, ctx) => ({
     text: bi(
       ctx,
-      `🧾 ${ctx.nameOf(ev.playerId)} nộp thuế $${ev.amount} tại ${ctx.tileName(ev.tileIndex)}.`,
-      `🧾 ${ctx.nameOf(ev.playerId)} paid $${ev.amount} tax at ${ctx.tileName(ev.tileIndex)}.`,
+      `🧾 ${ctx.nameOf(ev.playerId)} nộp thuế ${formatMoney(ev.amount, ctx.board.currencySymbol)} tại ${ctx.tileName(ev.tileIndex)}.`,
+      `🧾 ${ctx.nameOf(ev.playerId)} paid ${formatMoney(ev.amount, ctx.board.currencySymbol)} tax at ${ctx.tileName(ev.tileIndex)}.`,
     ),
     category: 'rent',
     playerIds: [ev.playerId],
@@ -261,8 +251,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
     return {
       text: bi(
         ctx,
-        `🏗️ ${ctx.nameOf(ev.playerId)} xây ${unitVi} tại ${ctx.tileName(ev.tileIndex)} ($${ev.cost}).`,
-        `🏗️ ${ctx.nameOf(ev.playerId)} built ${unitEn} on ${ctx.tileName(ev.tileIndex)} ($${ev.cost}).`,
+        `🏗️ ${ctx.nameOf(ev.playerId)} xây ${unitVi} tại ${ctx.tileName(ev.tileIndex)} (${formatMoney(ev.cost, ctx.board.currencySymbol)}).`,
+        `🏗️ ${ctx.nameOf(ev.playerId)} built ${unitEn} on ${ctx.tileName(ev.tileIndex)} (${formatMoney(ev.cost, ctx.board.currencySymbol)}).`,
       ),
       category: 'build',
       playerIds: [ev.playerId],
@@ -272,8 +262,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
   HOUSE_SOLD: (ev, ctx) => ({
     text: bi(
       ctx,
-      `🏚️ ${ctx.nameOf(ev.playerId)} bán nhà tại ${ctx.tileName(ev.tileIndex)} (thu về $${ev.refund}).`,
-      `🏚️ ${ctx.nameOf(ev.playerId)} sold a building on ${ctx.tileName(ev.tileIndex)} (+$${ev.refund}).`,
+      `🏚️ ${ctx.nameOf(ev.playerId)} bán nhà tại ${ctx.tileName(ev.tileIndex)} (thu về ${formatMoney(ev.refund, ctx.board.currencySymbol)}).`,
+      `🏚️ ${ctx.nameOf(ev.playerId)} sold a building on ${ctx.tileName(ev.tileIndex)} (${formatMoney(ev.refund, ctx.board.currencySymbol, { signed: true })}).`,
     ),
     category: 'build',
     playerIds: [ev.playerId],
@@ -282,8 +272,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
   PROPERTY_MORTGAGED: (ev, ctx) => ({
     text: bi(
       ctx,
-      `🏦 ${ctx.nameOf(ev.playerId)} thế chấp ${ctx.tileName(ev.tileIndex)} (+$${ev.amount}).`,
-      `🏦 ${ctx.nameOf(ev.playerId)} mortgaged ${ctx.tileName(ev.tileIndex)} (+$${ev.amount}).`,
+      `🏦 ${ctx.nameOf(ev.playerId)} thế chấp ${ctx.tileName(ev.tileIndex)} (${formatMoney(ev.amount, ctx.board.currencySymbol, { signed: true })}).`,
+      `🏦 ${ctx.nameOf(ev.playerId)} mortgaged ${ctx.tileName(ev.tileIndex)} (${formatMoney(ev.amount, ctx.board.currencySymbol, { signed: true })}).`,
     ),
     category: 'build',
     playerIds: [ev.playerId],
@@ -292,8 +282,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
   PROPERTY_UNMORTGAGED: (ev, ctx) => ({
     text: bi(
       ctx,
-      `✨ ${ctx.nameOf(ev.playerId)} chuộc lại ${ctx.tileName(ev.tileIndex)} (-$${ev.cost}).`,
-      `✨ ${ctx.nameOf(ev.playerId)} unmortgaged ${ctx.tileName(ev.tileIndex)} (-$${ev.cost}).`,
+      `✨ ${ctx.nameOf(ev.playerId)} chuộc lại ${ctx.tileName(ev.tileIndex)} (${formatMoney(-ev.cost, ctx.board.currencySymbol)}).`,
+      `✨ ${ctx.nameOf(ev.playerId)} unmortgaged ${ctx.tileName(ev.tileIndex)} (${formatMoney(-ev.cost, ctx.board.currencySymbol)}).`,
     ),
     category: 'build',
     playerIds: [ev.playerId],
@@ -345,7 +335,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
     };
   },
   TRADE_REJECTED: (ev, ctx) => {
-    const reasonSuffix = formatTradeRejectReason(ev.reason, ctx.t);
+    const reasonText = translateTradeRejectReason(ev.reason, ctx.lang);
+    const reasonSuffix = reasonText ? ` — ${reasonText}` : '';
     return {
       text: bi(
         ctx,
@@ -370,8 +361,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
     return {
       text: bi(
         ctx,
-        `⚠️ ${ctx.nameOf(ev.debtorId)} đang nợ $${ev.amount} (${creditor}).`,
-        `⚠️ ${ctx.nameOf(ev.debtorId)} owes $${ev.amount} to ${creditor}.`,
+        `⚠️ ${ctx.nameOf(ev.debtorId)} đang nợ ${formatMoney(ev.amount, ctx.board.currencySymbol)} (${creditor}).`,
+        `⚠️ ${ctx.nameOf(ev.debtorId)} owes ${formatMoney(ev.amount, ctx.board.currencySymbol)} to ${creditor}.`,
       ),
       category: 'rent',
       playerIds: creditorIds(ev.debtorId, ev.creditorId),
@@ -380,8 +371,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
   DEBT_SETTLED: (ev, ctx) => ({
     text: bi(
       ctx,
-      `✅ ${ctx.nameOf(ev.debtorId)} đã thanh toán hết khoản nợ $${ev.amount}.`,
-      `✅ ${ctx.nameOf(ev.debtorId)} settled debt of $${ev.amount}.`,
+      `✅ ${ctx.nameOf(ev.debtorId)} đã thanh toán hết khoản nợ ${formatMoney(ev.amount, ctx.board.currencySymbol)}.`,
+      `✅ ${ctx.nameOf(ev.debtorId)} settled debt of ${formatMoney(ev.amount, ctx.board.currencySymbol)}.`,
     ),
     category: 'rent',
     playerIds: creditorIds(ev.debtorId, ev.creditorId),
@@ -425,8 +416,8 @@ const EVENT_FORMATTERS: EventFormatterMap = {
   FREE_PARKING_COLLECTED: (ev, ctx) => ({
     text: bi(
       ctx,
-      `🅿️ ${ctx.nameOf(ev.playerId)} nhận $${ev.amount} từ Quỹ Đỗ Xe Miễn Phí!`,
-      `🅿️ ${ctx.nameOf(ev.playerId)} collected $${ev.amount} from Free Parking Pool!`,
+      `🅿️ ${ctx.nameOf(ev.playerId)} nhận ${formatMoney(ev.amount, ctx.board.currencySymbol)} từ Quỹ Đỗ Xe Miễn Phí!`,
+      `🅿️ ${ctx.nameOf(ev.playerId)} collected ${formatMoney(ev.amount, ctx.board.currencySymbol)} from Free Parking Pool!`,
     ),
     category: 'other',
     playerIds: [ev.playerId],

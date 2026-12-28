@@ -6,16 +6,17 @@
 
 ## 2. Discovery-First & Reuse Gate (Mandatory Before Writing Code)
 Before writing any new helper, constant, validation schema, domain rule, or UI component:
-1. **Read `SYMBOL_CATALOG.md`** to inspect existing exported functions, types, `*Schema` definitions, and UI primitives (`@bil/shared`, `@bil/engine`, `@bil/ui/primitives`).
+1. **Run `pnpm run catalog:find <query>`** (or `node scripts/gen-catalog.ts --pkg @bil/shared`) to search existing exported symbols in <1s, or read `SYMBOL_CATALOG.md` (`@bil/shared`, `@bil/engine`, `@bil/ui/primitives`).
 2. If LSP MCP tools are available, use `find_references`, `hover`, and `rename_symbol` instead of broad `grep` scans.
 3. Follow the strict **Reuse Hierarchy**:
-   - **Reuse as-is** if an existing symbol matches the intent (e.g., `COLOR_GROUPS`, `formatMoney`, `downloadJsonFile`, `ColorGroupDot`, `BuildingBadge`, `CashInputGroup`, `PropertyRowItem`).
+   - **Reuse as-is** if an existing symbol matches the intent (e.g., `COLOR_GROUPS`, `formatMoney`, `clamp`, `nextMulberry32`, `downloadJsonFile`, `ColorGroupDot`, `BuildingBadge`, `CashInputGroup`, `PlayerMedallion`, `PropertyRowItem`).
    - **Extend parameters/options** (backwards-compatibly) if an existing symbol is >80% aligned.
    - **Extract** shared pure logic into `@bil/shared` (cross-package contracts/formatters), `@bil/engine` (pure Monopoly domain), or `@bil/ui/primitives` (reusable React UI atoms) whenever two modules need the same logic.
    - **Create new** only when no existing symbol covers the intent.
 
 ## 3. Package Boundaries & Public Surface (Enforced by `dependency-cruiser` & `exports`)
 - `@bil/shared` (`packages/shared`): **100% Pure TypeScript, zero dependencies**. Cross-package contracts (`QualityTier`, `AudioSettings`, `AnimationSpeed`) and shared format/utility helpers (`formatMoney`, `downloadJsonFile`).
+- `@bil/game-core` (`packages/game-core`): **100% Pure TypeScript + Zod**. Multi-game platform contracts (`GameDefinition`, `GameRegistry`), reusable deterministic mechanics kits (`TurnRingState`, `SimultaneousCollector`, RNG), generic room protocol schemas, and `verifyGameDefinition` compliance verifier. No React, DOM, Three.js, or `Math.random()`.
 - `@bil/engine` (`packages/engine`): **100% Pure TypeScript + Zod**. No React, no DOM, no Three.js, no `Math.random()`. All randomness uses `rngState` in `GameState`.
 - `@bil/audio` (`packages/audio`): Standalone Web Audio procedural SFX & BGM synthesizer. No React, Three.js, `@bil/scene-3d`, or `@bil/ui`.
 - `@bil/scene-3d` (`packages/scene-3d`): Three.js / R3F 3D board, tokens, dice, instanced buildings, animation director, and debug harness. Cannot import `@bil/ui`.
@@ -40,7 +41,7 @@ Before writing any new helper, constant, validation schema, domain rule, or UI c
 
 ## 6. Debug Harness (`window.__BIL_DEBUG__`)
 Available in browser & Playwright tests:
-- `loadScenario(id)` (`overview-vietnam`, `overview-international`, `midgame-hotels`, `auction-active`, `trade-modal`, `bankruptcy-debt`)
+- `loadScenario(id)` (`overview-vietnam`, `overview-international`, `midgame-hotels`, `auction-active`, `trade-modal`, `bankruptcy-debt`, `gameover-summary`)
 - `setCamera(preset | { pos, target })`
 - `setQuality('low' | 'medium' | 'high')`
 - `setLanguage('vi' | 'en')`
@@ -48,15 +49,15 @@ Available in browser & Playwright tests:
 - `waitForIdle()`
 
 ## 7. Verification Gate (Definition of Done)
-A task is **NOT complete** until `pnpm run check` exits with code `0` (and `pnpm run verify:all` passes for UI/3D/build changes):
-- `catalog` / `catalog:check`: `SYMBOL_CATALOG.md` matches the AST and enforces `--strict-jsdoc` (every exported symbol must have JSDoc).
+A task is **NOT complete** until `pnpm run check` exits with code `0` (and `pnpm run verify:all` passes for UI/3D/build changes). Local `.githooks/pre-commit` runs `pnpm run precommit`, and `.githooks/pre-push` runs `pnpm run check:ci`:
+- `catalog` / `catalog:check` / `catalog:find`: `SYMBOL_CATALOG.md` matches the AST, enforces `--strict-jsdoc`, and supports fast `<1s` symbol lookup.
 - `lint` / `lint:ci`: Zero Biome lint, format, `useExhaustiveDependencies`, or cognitive complexity (`<= 10`) errors across `packages`, `apps`, `scripts`, and `tests`.
 - `types`: Zero `tsc --noEmit` errors across all workspaces and `tsconfig.tools.json` (`scripts/`, `tests/`, `playwright.config.ts`).
 - `arch`: Zero `dependency-cruiser` boundary, circular, deep-import, or `_internal/` violations.
 - `dead`: Zero `knip` unused files, exports, types, or dependencies.
 - `dup`: Zero `jscpd` duplicate-code clones (`threshold: 0`).
-- `health`: Zero `check-code-health.ts` violations (i18n parity, engine purity, scene-3d GPU hygiene, public catalog coverage, and file-size ratchet).
-- `test:engine` & `test:worker`: All Vitest engine, fuzz determinism, and worker Durable Object tests pass.
+- `health`: Zero `check-code-health.ts` violations (i18n parity, engine/worker purity, scene-3d GPU hygiene, public catalog coverage, file-size & tight ratchet, duplicate/shadow functions, canonical API enforcement, and doc-drift).
+- `test:unit`: All Vitest suites across all 8 workspaces (`test:game-core`, `test:engine`, `test:worker`, `test:shared`, `test:audio`, `test:scene-3d`, `test:ui`, `test:web`) pass.
 - `verify:all`: Full `check:ci` + production `build` + Playwright visual regression & WebGL budget tests.
 
 ## 8. Cloud ↔ Local Sync (`ssync`)

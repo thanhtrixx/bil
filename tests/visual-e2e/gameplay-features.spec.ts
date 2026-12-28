@@ -10,7 +10,7 @@ test.describe('Core Gameplay Features: Build/Upgrade, Mortgage, Trade', () => {
     });
     page.on('pageerror', (err) => errors.push(err.message));
 
-    await page.goto('/');
+    await page.goto('/games/monopoly');
     await page.getByTestId('start-game-btn').click();
     await expect(page.locator('canvas')).toBeVisible();
 
@@ -59,7 +59,7 @@ test.describe('Core Gameplay Features: Build/Upgrade, Mortgage, Trade', () => {
     });
     page.on('pageerror', (err) => errors.push(err.message));
 
-    await page.goto('/');
+    await page.goto('/games/monopoly');
     await page.getByTestId('start-game-btn').click();
     await expect(page.locator('canvas')).toBeVisible();
 
@@ -170,7 +170,7 @@ test.describe('Core Gameplay Features: Build/Upgrade, Mortgage, Trade', () => {
     });
     page.on('pageerror', (err) => errors.push(err.message));
 
-    await page.goto('/');
+    await page.goto('/games/monopoly');
     await page.getByTestId('start-game-btn').click();
     await expect(page.locator('canvas')).toBeVisible();
 

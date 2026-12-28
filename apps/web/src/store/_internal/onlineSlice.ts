@@ -1,15 +1,20 @@
 import { soundEngine } from '@bil/audio';
-import type {
-  BotPersonality,
-  ClientWsMessage,
-  GameCommand,
-  HouseRulesConfig,
-  MapId,
-  RoomSnapshot,
-  TokenKind,
+import {
+  type BotPersonality,
+  DEFAULT_HOUSE_RULES,
+  type DomainEvent,
+  type GameCommand,
+  type GameState,
+  type HouseRulesConfig,
+  type MapId,
+  MonopolyGameConfigSchema,
+  type RoomSeat,
+  type RoomSnapshot,
+  type TokenKind,
 } from '@bil/engine';
+import type { GenericClientWsMessage, GenericRoomSeat, GenericRoomSnapshot } from '@bil/game-core';
 import { useAnimationDirector } from '@bil/scene-3d';
-import type { OnlineEmoteId } from '@bil/shared';
+import { type OnlineEmoteId, TOKEN_KINDS } from '@bil/shared';
 import { RemoteGameSession } from '../../net/remoteSession';
 import type { FeedbackHelpers } from './feedbackSlice';
 import {
@@ -19,6 +24,63 @@ import {
   type StoreGet,
   type StoreSet,
 } from './storeTypes';
+
+const TOKEN_KIND_SET: ReadonlySet<string> = new Set(TOKEN_KINDS);
+
+function resolveSeatToken(avatar: string): TokenKind {
+  return TOKEN_KIND_SET.has(avatar) ? (avatar as TokenKind) : 'tophat';
+}
+
+function mapGenericRoomSeat(seat: GenericRoomSeat): RoomSeat {
+  return {
+    seatIndex: seat.seatIndex,
+    playerId: seat.playerId,
+    name: seat.name,
+    token: resolveSeatToken(seat.avatar),
+    color: seat.color,
+    isBot: seat.isBot,
+    personality: seat.personality,
+    connected: seat.connected,
+    isHost: seat.isHost,
+    afkConsecutiveTurns: seat.afkConsecutiveTurns,
+    botTakeover: seat.botTakeover,
+  };
+}
+
+function buildMonopolyConfigPatch(
+  curRoom: RoomSnapshot | null,
+  patch: { mapId?: MapId; houseRules?: Partial<HouseRulesConfig> },
+) {
+  if (patch.mapId === undefined && patch.houseRules === undefined) return undefined;
+  return {
+    mapId: patch.mapId ?? curRoom?.mapId ?? 'vietnam',
+    houseRules: {
+      ...(curRoom?.houseRules ?? DEFAULT_HOUSE_RULES),
+      ...patch.houseRules,
+    },
+  };
+}
+
+/** Adapt a generic room snapshot into a Monopoly RoomSnapshot with safe config and avatar fallbacks. */
+export function toMonopolyRoomSnapshot(snapshot: GenericRoomSnapshot): RoomSnapshot {
+  const parsedConfig = MonopolyGameConfigSchema.safeParse(snapshot.gameConfig);
+  const config = parsedConfig.success
+    ? parsedConfig.data
+    : { mapId: 'vietnam' as const, houseRules: DEFAULT_HOUSE_RULES };
+
+  return {
+    roomCode: snapshot.roomCode,
+    status: snapshot.status,
+    mapId: config.mapId,
+    houseRules: config.houseRules,
+    turnTimerSeconds: snapshot.turnTimerSeconds,
+    seats: snapshot.seats.map(mapGenericRoomSeat),
+    gameState: snapshot.gameState as GameState | null,
+    turnDeadlineMs: snapshot.turnDeadlineMs,
+    timerExtendedThisTurn: snapshot.timerExtendedThisTurn,
+    version: snapshot.version,
+  };
+}
 
 function syncOnlineRoomState(
   set: StoreSet,
@@ -87,30 +149,29 @@ export function createOnlineActions(set: StoreSet, get: StoreGet, feedback: Feed
     remoteSession = new RemoteGameSession({
       onStatusChange: (onlineConnectionStatus) => set({ onlineConnectionStatus }),
       onWelcome: (msg) =>
-        syncOnlineRoomState(set, get, msg.room, {
+        syncOnlineRoomState(set, get, toMonopolyRoomSnapshot(msg.room), {
           onlineMode: true,
           onlinePlayerId: msg.playerId,
           onlineError: null,
         }),
-      onRoomSync: (room) => syncOnlineRoomState(set, get, room),
+      onRoomSync: (room) => syncOnlineRoomState(set, get, toMonopolyRoomSnapshot(room)),
       onEventsBroadcast: (msg) => {
-        const { nextEvents, nextCard } = feedback.processEventsAndFeedback(
-          msg.events,
-          msg.gameState,
-        );
+        const events = msg.events as DomainEvent[];
+        const gameState = msg.gameState as GameState;
+        const { nextEvents, nextCard } = feedback.processEventsAndFeedback(events, gameState);
         const curRoom = get().onlineRoom;
         set({
-          gameState: msg.gameState,
+          gameState,
           recentEvents: nextEvents,
           activeCard: nextCard,
           onlineRoom: curRoom
             ? {
                 ...curRoom,
-                gameState: msg.gameState,
+                gameState,
                 turnDeadlineMs: msg.turnDeadlineMs,
                 timerExtendedThisTurn: msg.timerExtendedThisTurn,
                 version: msg.version,
-                status: msg.gameState.phase === 'GAME_OVER' ? 'finished' : curRoom.status,
+                status: gameState.phase === 'GAME_OVER' ? 'finished' : curRoom.status,
               }
             : null,
         });
@@ -129,7 +190,7 @@ export function createOnlineActions(set: StoreSet, get: StoreGet, feedback: Feed
     return remoteSession;
   };
 
-  const send = (msg: ClientWsMessage): void => {
+  const send = (msg: GenericClientWsMessage): void => {
     ensureRemoteSession().send(msg);
   };
 
@@ -139,8 +200,18 @@ export function createOnlineActions(set: StoreSet, get: StoreGet, feedback: Feed
         const session = ensureRemoteSession();
         set({ onlineError: null, onlineConnectionStatus: 'connecting' });
         try {
-          const created = await session.createRoom(opts);
-          session.connect(created.roomCode, { ...opts, seatToken: created.seatToken });
+          const created = await session.createRoom({
+            gameId: 'monopoly',
+            name: opts.name,
+            avatar: opts.token,
+            color: opts.color,
+          });
+          session.connect(created.roomCode, {
+            name: opts.name,
+            avatar: opts.token,
+            color: opts.color,
+            seatToken: created.seatToken,
+          });
         } catch (err) {
           set({
             onlineError: err instanceof Error ? err.message : 'Failed to create room',
@@ -158,18 +229,29 @@ export function createOnlineActions(set: StoreSet, get: StoreGet, feedback: Feed
         set({ onlineError: null, onlineConnectionStatus: 'connecting' });
         session.connect(opts.roomCode.trim().toUpperCase(), {
           name: opts.name,
-          token: opts.token,
+          avatar: opts.token,
           color: opts.color,
         });
       },
       leaveOnlineRoom,
       updateOnlineSeat: (patch: { name?: string; token?: TokenKind; color?: string }) =>
-        send({ type: 'UPDATE_SEAT', ...patch }),
+        send({
+          type: 'UPDATE_SEAT',
+          name: patch.name,
+          avatar: patch.token,
+          color: patch.color,
+        }),
       updateOnlineConfig: (patch: {
         mapId?: MapId;
         houseRules?: Partial<HouseRulesConfig>;
         turnTimerSeconds?: number;
-      }) => send({ type: 'UPDATE_ROOM_CONFIG', ...patch }),
+      }) =>
+        send({
+          type: 'UPDATE_ROOM_CONFIG',
+          turnTimerSeconds: patch.turnTimerSeconds,
+          gameConfig: buildMonopolyConfigPatch(get().onlineRoom, patch),
+        }),
+      switchOnlineGame: (gameId: string) => send({ type: 'SWITCH_GAME', gameId }),
       addOnlineBot: (personality?: BotPersonality) => send({ type: 'ADD_BOT', personality }),
       removeOnlineSeat: (playerId: string) => send({ type: 'REMOVE_SEAT', playerId }),
       startOnlineGame: () => send({ type: 'START_GAME' }),

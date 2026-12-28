@@ -14,6 +14,24 @@
     "packages/shared": {
       "project": ["src/**/*.ts"]
     },
+    "packages/game-core": {
+      "project": ["src/**/*.ts"]
+    },
+    "packages/game-uno": {
+      "project": ["src/**/*.ts"]
+    },
+    "packages/game-bau-cua": {
+      "project": ["src/**/*.ts"]
+    },
+    "packages/game-lo-to": {
+      "project": ["src/**/*.ts"]
+    },
+    "packages/game-tien-len": {
+      "project": ["src/**/*.ts"]
+    },
+    "packages/game-xi-dach": {
+      "project": ["src/**/*.ts"]
+    },
     "packages/engine": {
       "project": ["src/**/*.ts"]
     },

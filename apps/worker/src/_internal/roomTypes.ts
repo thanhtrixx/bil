@@ -1,19 +1,13 @@
 import {
-  type CreateRoomBody,
-  type GameState,
-  type HouseRulesConfig,
-  type MapId,
-  PLAYER_COLORS,
+  type AnyGameDefinition,
+  type GenericRoomPreview,
+  type GenericRoomSeat,
+  type GenericRoomSnapshot,
   ROOM_CODE_ALPHABET,
-  type RoomPreview,
-  type RoomSeat,
-  type RoomSnapshot,
-  redactStateForClient,
-  TOKEN_KINDS,
-  type TokenKind,
-} from '@bil/engine';
-
-export type { CreateRoomBody, RoomPreview };
+  type RoomStatus,
+  type ViewerId,
+} from '@bil/game-core';
+import { PLAYER_COLORS, TOKEN_KINDS } from '@bil/shared';
 
 /** Default turn timer duration in seconds for online rooms. */
 export const DEFAULT_TURN_TIMER_SECONDS = 45;
@@ -25,17 +19,19 @@ export const TURN_EXTEND_MS = 15_000;
 export const AFK_TAKEOVER_THRESHOLD = 2;
 /** Idle duration (2 hours) after which a lobby or finished room is purged from SQLite. */
 export const IDLE_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+/** Number of routine in-game commands buffered between forced SQLite checkpoints. */
+export const SQLITE_CHECKPOINT_INTERVAL = 8;
 
-/** Authoritative persisted room state stored in SQLite. */
+/** Authoritative persisted generic room state stored in SQLite. */
 export interface RoomInternalState {
   roomCode: string;
-  status: 'lobby' | 'playing' | 'finished';
-  mapId: MapId;
-  houseRules: HouseRulesConfig;
+  gameId: string;
+  status: RoomStatus;
+  gameConfig: unknown;
   turnTimerSeconds: number;
-  seats: RoomSeat[];
+  seats: GenericRoomSeat[];
   seatTokens: Record<string, string>;
-  gameState: GameState | null;
+  gameState: unknown | null;
   turnDeadlineMs: number | null;
   timerExtendedThisTurn: boolean;
   version: number;
@@ -69,22 +65,22 @@ export function generateCryptoSeed(): number {
   return buf[0] ?? 1;
 }
 
-/** Pick an unused board token kind, honoring preferred if still available. */
-export function pickUnusedToken(seats: readonly RoomSeat[], preferred?: TokenKind): TokenKind {
-  const used = new Set(seats.map((s) => s.token));
+/** Pick an unused avatar identifier, honoring preferred if still available. */
+export function pickUnusedAvatar(seats: readonly GenericRoomSeat[], preferred?: string): string {
+  const used = new Set(seats.map((s) => s.avatar));
   if (preferred && !used.has(preferred)) return preferred;
-  return TOKEN_KINDS.find((t) => !used.has(t)) ?? preferred ?? 'tophat';
+  return TOKEN_KINDS.find((kind) => !used.has(kind)) ?? preferred ?? TOKEN_KINDS[0];
 }
 
 /** Pick an unused player color hex string, honoring preferred if still available. */
-export function pickUnusedColor(seats: readonly RoomSeat[], preferred?: string): string {
+export function pickUnusedColor(seats: readonly GenericRoomSeat[], preferred?: string): string {
   const used = new Set(seats.map((s) => s.color));
   if (preferred && !used.has(preferred)) return preferred;
-  return PLAYER_COLORS.find((c) => !used.has(c)) ?? preferred ?? '#ef4444';
+  return PLAYER_COLORS.find((color) => !used.has(color)) ?? preferred ?? PLAYER_COLORS[0];
 }
 
 /** Find a seat in the room by playerId, or undefined if not seated. */
-export function findSeat(room: RoomInternalState, playerId: string): RoomSeat | undefined {
+export function findSeat(room: RoomInternalState, playerId: string): GenericRoomSeat | undefined {
   return room.seats.find((s) => s.playerId === playerId);
 }
 
@@ -103,30 +99,79 @@ export function requireHostLobby(
   return null;
 }
 
-/** Build a client-safe RoomSnapshot with RNG seed and undealt decks stripped. */
-export function toRedactedSnapshot(room: RoomInternalState): RoomSnapshot {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function mergeConfigPatch(
+  base: Record<string, unknown>,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, patchVal] of Object.entries(patch)) {
+    const baseVal = base[key];
+    merged[key] =
+      isPlainObject(baseVal) && isPlainObject(patchVal) ? { ...baseVal, ...patchVal } : patchVal;
+  }
+  return merged;
+}
+
+/** Resolve and validate a game configuration patch against the game's Zod configSchema. */
+export function resolveValidatedConfig(
+  def: AnyGameDefinition,
+  rawPatch: unknown,
+  baseConfig?: unknown,
+): { ok: true; config: unknown } | { ok: false; code: string; message: string } {
+  if (rawPatch === undefined && baseConfig === undefined) {
+    return { ok: true, config: def.defaultConfig };
+  }
+
+  let candidate: unknown = rawPatch;
+  if (baseConfig !== undefined) {
+    if (rawPatch === undefined) {
+      candidate = baseConfig;
+    } else if (isPlainObject(baseConfig) && isPlainObject(rawPatch)) {
+      candidate = mergeConfigPatch(baseConfig, rawPatch);
+    }
+  }
+
+  const parsed = def.configSchema.safeParse(candidate);
+  if (!parsed.success) {
+    return { ok: false, code: 'INVALID_CONFIG', message: parsed.error.message };
+  }
+  return { ok: true, config: parsed.data };
+}
+
+/** Build a viewer-projected GenericRoomSnapshot using the game's state projector. */
+export function toProjectedSnapshot(
+  room: RoomInternalState,
+  def: AnyGameDefinition,
+  viewerId: ViewerId,
+  spectatorCount: number,
+): GenericRoomSnapshot {
   return {
     roomCode: room.roomCode,
+    gameId: room.gameId,
     status: room.status,
-    mapId: room.mapId,
-    houseRules: room.houseRules,
     turnTimerSeconds: room.turnTimerSeconds,
+    gameConfig: room.gameConfig,
     seats: room.seats,
-    gameState: room.gameState ? redactStateForClient(room.gameState) : null,
+    spectatorCount,
+    gameState: room.gameState !== null ? def.projectStateForPlayer(room.gameState, viewerId) : null,
     turnDeadlineMs: room.turnDeadlineMs,
     timerExtendedThisTurn: room.timerExtendedThisTurn,
     version: room.version,
   };
 }
 
-/** Build a lightweight preview summary for GET /api/rooms/:code. */
-export function toRoomPreview(room: RoomInternalState): RoomPreview {
+/** Build a lightweight GenericRoomPreview summary for GET /api/rooms/:code. */
+export function toRoomPreview(room: RoomInternalState, def: AnyGameDefinition): GenericRoomPreview {
   return {
     roomCode: room.roomCode,
+    gameId: room.gameId,
     status: room.status,
-    mapId: room.mapId,
     seatCount: room.seats.length,
-    maxSeats: 6,
+    maxSeats: def.capabilities.maxPlayers,
     playerNames: room.seats.map((s) => s.name),
   };
 }

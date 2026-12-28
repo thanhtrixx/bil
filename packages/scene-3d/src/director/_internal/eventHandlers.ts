@@ -1,10 +1,17 @@
-import type { DomainEvent, GameState } from '@bil/engine';
+import { type DomainEvent, type GameState, getBoardConfig, getPlayer } from '@bil/engine';
+import { formatMoney } from '@bil/shared';
 import type { EnqueueContext } from './types';
 
 let nextVfxId = 1;
 
+function formatBadgeMoney(ctx: EnqueueContext, signedAmount: number): string {
+  return formatMoney(signedAmount, getBoardConfig(ctx.nextState.mapId).currencySymbol, {
+    signed: true,
+  });
+}
+
 function getPlayerTile(state: GameState, playerId: string, fallback = 0): number {
-  return state.players.find((p) => p.id === playerId)?.position ?? fallback;
+  return getPlayer(state, playerId)?.position ?? fallback;
 }
 
 function pushBurst(ctx: EnqueueContext, tileIndex: number, color: string, duration: number): void {
@@ -74,7 +81,7 @@ function handlePlayerMoved(
   if (path.length === 0) return;
 
   ctx.positions[ev.playerId] = ev.from;
-  const p = ctx.nextState.players.find((pl) => pl.id === ev.playerId);
+  const p = getPlayer(ctx.nextState, ev.playerId);
   ctx.hop = {
     playerId: ev.playerId,
     path,
@@ -90,7 +97,7 @@ function handlePropertyAcquisition(tileIndex: number, amount: number, ctx: Enque
     fromTile: tileIndex,
     toTile: 'center',
     badgeTile: tileIndex,
-    text: `-$${amount}`,
+    text: formatBadgeMoney(ctx, -amount),
     color: '#f59e0b',
     coinDuration: 0.75,
     badgeDuration: 1.5,
@@ -110,21 +117,21 @@ const EVENT_HANDLERS: EventHandlerMap = {
   HOUSE_BUILT: (ev, ctx) => {
     ctx.popTimes[ev.tileIndex] = performance.now();
     pushBurst(ctx, ev.tileIndex, ev.houses === 5 ? '#facc15' : '#22c55e', 0.9);
-    pushBadge(ctx, ev.tileIndex, `-$${ev.cost}`, '#f59e0b', 1.3);
+    pushBadge(ctx, ev.tileIndex, formatBadgeMoney(ctx, -ev.cost), '#f59e0b', 1.3);
     if (ev.houses === 5) {
       pushConfetti(ctx, ev.tileIndex, 1.6, ev.tileIndex * 31 + 7);
     }
   },
   HOUSE_SOLD: (ev, ctx) => {
     pushBurst(ctx, ev.tileIndex, '#38bdf8', 0.75);
-    pushBadge(ctx, ev.tileIndex, `+$${ev.refund}`, '#22c55e', 1.3);
+    pushBadge(ctx, ev.tileIndex, formatBadgeMoney(ctx, ev.refund), '#22c55e', 1.3);
   },
   PROPERTY_MORTGAGED: (ev, ctx) => {
     pushCoinAndBadge(ctx, {
       fromTile: 'center',
       toTile: ev.tileIndex,
       badgeTile: ev.tileIndex,
-      text: `+$${ev.amount}`,
+      text: formatBadgeMoney(ctx, ev.amount),
       color: '#38bdf8',
       coinDuration: 0.75,
       badgeDuration: 1.4,
@@ -136,7 +143,7 @@ const EVENT_HANDLERS: EventHandlerMap = {
       fromTile: ev.tileIndex,
       toTile: 'center',
       badgeTile: ev.tileIndex,
-      text: `-$${ev.cost}`,
+      text: formatBadgeMoney(ctx, -ev.cost),
       color: '#f59e0b',
       coinDuration: 0.75,
       badgeDuration: 1.4,
@@ -154,7 +161,7 @@ const EVENT_HANDLERS: EventHandlerMap = {
       fromTile: 'center',
       toTile: getPlayerTile(ctx.nextState, ev.playerId, 0),
       badgeTile: 0,
-      text: `+$${ev.amount}`,
+      text: formatBadgeMoney(ctx, ev.amount),
       color: '#22c55e',
       coinDuration: 0.85,
       badgeDuration: 1.5,
@@ -166,7 +173,7 @@ const EVENT_HANDLERS: EventHandlerMap = {
       fromTile: ev.tileIndex,
       toTile: getPlayerTile(ctx.nextState, ev.toPlayerId, ev.tileIndex),
       badgeTile: ev.tileIndex,
-      text: `-$${ev.amount}`,
+      text: formatBadgeMoney(ctx, -ev.amount),
       color: '#ef4444',
       coinDuration: 0.85,
       badgeDuration: 1.5,
@@ -178,7 +185,7 @@ const EVENT_HANDLERS: EventHandlerMap = {
       fromTile: ev.tileIndex,
       toTile: 'center',
       badgeTile: ev.tileIndex,
-      text: `-$${ev.amount}`,
+      text: formatBadgeMoney(ctx, -ev.amount),
       color: '#ef4444',
       coinDuration: 0.8,
       badgeDuration: 1.5,
@@ -190,7 +197,7 @@ const EVENT_HANDLERS: EventHandlerMap = {
       fromTile: 'center',
       toTile: getPlayerTile(ctx.nextState, ev.playerId, 20),
       badgeTile: 20,
-      text: `+$${ev.amount}`,
+      text: formatBadgeMoney(ctx, ev.amount),
       color: '#22c55e',
       coinDuration: 0.9,
       badgeDuration: 1.5,

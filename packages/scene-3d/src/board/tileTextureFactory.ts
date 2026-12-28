@@ -6,42 +6,20 @@ import {
   type TileConfig,
 } from '@bil/engine';
 import * as THREE from 'three';
+import { drawFittedTextBox, drawPriceLabel } from './_internal/tileTextLayout';
+import { makeCanvas } from './proceduralTextureFactory';
 
-const ATLAS_SIZE = 2048;
+const ATLAS_SCALE = 2;
+const ATLAS_SIZE = 2048 * ATLAS_SCALE;
 const ATLAS_COLS = 8;
 const ATLAS_ROWS = 5;
-const CELL_W = 256;
-const CELL_H = 409;
+const LOGICAL_CELL_W = 256;
+const LOGICAL_CELL_H = 409;
+const CELL_W = LOGICAL_CELL_W * ATLAS_SCALE;
+const CELL_H = LOGICAL_CELL_H * ATLAS_SCALE;
+const CORNER_VIRTUAL_SIZE = 320;
 
 const atlasCache = new Map<string, THREE.CanvasTexture>();
-
-function drawWrappedText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  maxWidth: number,
-  lineHeight: number,
-): number {
-  const words = text.split(' ');
-  let line = '';
-  let curY = y;
-
-  for (let i = 0; i < words.length; i++) {
-    const test = line ? `${line} ${words[i]}` : words[i]!;
-    if (ctx.measureText(test).width > maxWidth && line) {
-      ctx.fillText(line, x, curY);
-      line = words[i]!;
-      curY += lineHeight;
-    } else {
-      line = test;
-    }
-  }
-  if (line) {
-    ctx.fillText(line, x, curY);
-  }
-  return curY;
-}
 
 function traceDiamondOutline(ctx: CanvasRenderingContext2D): void {
   ctx.beginPath();
@@ -229,64 +207,98 @@ function drawTileIcon(
   ctx.restore();
 }
 
+function drawCornerTileContent(
+  ctx: CanvasRenderingContext2D,
+  tile: TileConfig,
+  lang: Language,
+  w: number,
+  h: number,
+): void {
+  const s = CORNER_VIRTUAL_SIZE;
+  ctx.save();
+  // Compensate for the 1:1.6 cell aspect ratio so 1.5x1.5 corner tiles render with true 1:1 proportions
+  ctx.scale(w / s, h / s);
+  drawCardstockBase(ctx, s, s, tile.index);
+  drawTileIcon(ctx, tile, s / 2, 120, lang);
+  drawFittedTextBox(ctx, tile.name[lang], s / 2, 200, {
+    maxWidth: s - 36,
+    maxHeight: 98,
+    maxFontSize: 44,
+    minFontSize: 26,
+    maxLines: 2,
+    lineHeightRatio: 1.12,
+    fontWeight: 900,
+  });
+  ctx.restore();
+}
+
+function drawEdgeNonStreetContent(
+  ctx: CanvasRenderingContext2D,
+  tile: TileConfig,
+  lang: Language,
+  w: number,
+  h: number,
+): void {
+  const hasPrice = tile.kind === 'station' || tile.kind === 'utility' || tile.kind === 'tax';
+  drawFittedTextBox(ctx, tile.name[lang], w / 2, 18, {
+    maxWidth: w - 28,
+    maxHeight: 132,
+    maxFontSize: 42,
+    minFontSize: 26,
+    maxLines: 3,
+    lineHeightRatio: 1.12,
+    fontWeight: 800,
+  });
+
+  drawTileIcon(ctx, tile, w / 2, hasPrice ? 228 : 254, lang);
+
+  if (tile.kind === 'station' || tile.kind === 'utility') {
+    drawPriceLabel(ctx, `$${tile.price}`, w / 2, h - 72, '#0f172a');
+  } else if (tile.kind === 'tax') {
+    drawPriceLabel(ctx, `-$${tile.amount}`, w / 2, h - 72, '#b91c1c');
+  }
+}
+
 function drawTileCell(
   ctx: CanvasRenderingContext2D,
   tile: TileConfig,
   lang: Language,
   ox: number,
   oy: number,
-  w: number,
-  h: number,
 ): void {
+  const w = LOGICAL_CELL_W;
+  const h = LOGICAL_CELL_H;
+
   ctx.save();
   ctx.translate(ox, oy);
   ctx.beginPath();
-  ctx.rect(0, 0, w, h);
+  ctx.rect(0, 0, CELL_W, CELL_H);
   ctx.clip();
+  ctx.scale(ATLAS_SCALE, ATLAS_SCALE);
 
   const isCorner = tile.index % 10 === 0;
+  if (isCorner) {
+    drawCornerTileContent(ctx, tile, lang, w, h);
+    ctx.restore();
+    return;
+  }
+
   drawCardstockBase(ctx, w, h, tile.index);
 
   if (tile.kind === 'street') {
     drawStreetBanner(ctx, w, COLOR_GROUP_HEX[tile.group]);
-
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    drawWrappedText(ctx, tile.name[lang], w / 2, 112, w - 28, 34);
-
-    ctx.fillStyle = '#334155';
-    ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(`$${tile.price}`, w / 2, h - 22);
-  } else if (isCorner) {
-    drawTileIcon(ctx, tile, w / 2, h / 2 - 28, lang);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    drawWrappedText(ctx, tile.name[lang], w / 2, h - 54, w - 32, 32);
+    drawFittedTextBox(ctx, tile.name[lang], w / 2, 100, {
+      maxWidth: w - 28,
+      maxHeight: 184,
+      maxFontSize: 52,
+      minFontSize: 28,
+      maxLines: 3,
+      lineHeightRatio: 1.14,
+      fontWeight: 800,
+    });
+    drawPriceLabel(ctx, `$${tile.price}`, w / 2, h - 72, '#0f172a');
   } else {
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 25px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    drawWrappedText(ctx, tile.name[lang], w / 2, 28, w - 26, 30);
-
-    drawTileIcon(ctx, tile, w / 2, h / 2 + 16, lang);
-
-    if (tile.kind === 'station' || tile.kind === 'utility') {
-      ctx.fillStyle = '#334155';
-      ctx.font = 'bold 26px system-ui, -apple-system, sans-serif';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(`$${tile.price}`, w / 2, h - 20);
-    } else if (tile.kind === 'tax') {
-      ctx.fillStyle = '#b91c1c';
-      ctx.font = 'bold 26px system-ui, -apple-system, sans-serif';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(`-$${tile.amount}`, w / 2, h - 20);
-    }
+    drawEdgeNonStreetContent(ctx, tile, lang, w, h);
   }
 
   ctx.restore();
@@ -302,7 +314,7 @@ export function getTileAtlasUV(tileIndex: number): {
   const idx = ((tileIndex % 40) + 40) % 40;
   const col = idx % ATLAS_COLS;
   const row = Math.floor(idx / ATLAS_COLS);
-  const pad = 1.5;
+  const pad = 1.5 * ATLAS_SCALE;
 
   const u0 = (col * CELL_W + pad) / ATLAS_SIZE;
   const u1 = ((col + 1) * CELL_W - pad) / ATLAS_SIZE;
@@ -312,7 +324,7 @@ export function getTileAtlasUV(tileIndex: number): {
   return { u0, v0, u1, v1 };
 }
 
-/** Generates and caches the 2048x2048 40-tile cardstock texture atlas for the active map and language. */
+/** Generates and caches the 4096x4096 40-tile cardstock texture atlas for the active map and language. */
 export function getTileAtlasTexture(mapId: MapId, lang: Language): THREE.CanvasTexture {
   const key = `${mapId}:${lang}`;
   const existing = atlasCache.get(key);
@@ -320,10 +332,7 @@ export function getTileAtlasTexture(mapId: MapId, lang: Language): THREE.CanvasT
 
   disposeUnusedTileTextures(key);
 
-  const canvas = document.createElement('canvas');
-  canvas.width = ATLAS_SIZE;
-  canvas.height = ATLAS_SIZE;
-  const ctx = canvas.getContext('2d')!;
+  const [canvas, ctx] = makeCanvas(ATLAS_SIZE);
   ctx.fillStyle = '#f7f3e8';
   ctx.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
 
@@ -331,12 +340,12 @@ export function getTileAtlasTexture(mapId: MapId, lang: Language): THREE.CanvasT
   for (let i = 0; i < board.tiles.length && i < ATLAS_COLS * ATLAS_ROWS; i++) {
     const col = i % ATLAS_COLS;
     const row = Math.floor(i / ATLAS_COLS);
-    drawTileCell(ctx, board.tiles[i]!, lang, col * CELL_W, row * CELL_H, CELL_W, CELL_H);
+    drawTileCell(ctx, board.tiles[i]!, lang, col * CELL_W, row * CELL_H);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = 16;
   texture.needsUpdate = true;
   atlasCache.set(key, texture);
   return texture;

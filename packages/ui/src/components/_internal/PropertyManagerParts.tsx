@@ -9,16 +9,15 @@ import {
   type PropertyOwnership,
   planBuildGroupRound,
   planSellGroupRound,
-  type StreetTileConfig,
 } from '@bil/engine';
 import { formatMoney } from '@bil/shared';
-import { translateRuleReason, type UI_COPY, useT } from '../../i18n/translations';
+import { type UI_COPY, useT } from '../../i18n/translations';
 import { BuildingBadge, GameButton, GameIcon } from '../../primitives';
+import { PropertyActionButtons } from './PropertyActionButtons';
 import {
   type CommandDispatch,
   evaluatePropertyActions,
   getOwnerActionHint,
-  type PropertyActionChecks,
 } from './propertyActions';
 
 /** Active filter category inside PropertyManagerModal. */
@@ -200,119 +199,6 @@ function PropertyStatusLabel({
   return <span className="text-xs text-amber-200/45">—</span>;
 }
 
-function PropertyStreetButtons({
-  tile,
-  tileIndex,
-  houses,
-  playerId,
-  checks,
-  currencySymbol,
-  language,
-  onDispatch,
-}: {
-  tile: StreetTileConfig;
-  tileIndex: number;
-  houses: number;
-  playerId: string;
-  checks: PropertyActionChecks;
-  currencySymbol: string;
-  language: Language;
-  onDispatch: CommandDispatch;
-}) {
-  const t = useT(language);
-  return (
-    <>
-      {houses < 5 && (
-        <GameButton
-          variant="emerald"
-          size="sm"
-          data-testid={`build-tile-${tileIndex}`}
-          disabled={!checks.buildCheck.ok}
-          title={translateRuleReason(checks.buildCheck.reason, language)}
-          onClick={() => onDispatch({ type: 'BUILD_HOUSE', playerId, tileIndex })}
-          className="tabular-nums"
-        >
-          <GameIcon name={houses === 4 ? 'hotel' : 'house'} className="h-3.5 w-3.5" />
-          <span>
-            + {houses === 4 ? t.upgradeHotel : t.buildHouse} ({currencySymbol}
-            {tile.houseCost})
-          </span>
-        </GameButton>
-      )}
-      {houses > 0 && (
-        <GameButton
-          variant="gold"
-          size="sm"
-          data-testid={`sell-tile-${tileIndex}`}
-          disabled={!checks.sellCheck.ok}
-          title={translateRuleReason(checks.sellCheck.reason, language)}
-          onClick={() => onDispatch({ type: 'SELL_HOUSE', playerId, tileIndex })}
-          className="tabular-nums"
-        >
-          <span>
-            − {t.sellHouse} (+{currencySymbol}
-            {Math.floor(tile.houseCost / 2)})
-          </span>
-        </GameButton>
-      )}
-    </>
-  );
-}
-
-function PropertyMortgageButton({
-  mortgaged,
-  tileIndex,
-  playerId,
-  checks,
-  currencySymbol,
-  language,
-  onDispatch,
-}: {
-  mortgaged: boolean;
-  tileIndex: number;
-  playerId: string;
-  checks: PropertyActionChecks;
-  currencySymbol: string;
-  language: Language;
-  onDispatch: CommandDispatch;
-}) {
-  const t = useT(language);
-  if (!mortgaged) {
-    return (
-      <GameButton
-        variant="wood"
-        size="sm"
-        data-testid={`mortgage-tile-${tileIndex}`}
-        disabled={!checks.mortCheck.ok}
-        title={translateRuleReason(checks.mortCheck.reason, language)}
-        onClick={() => onDispatch({ type: 'MORTGAGE_PROPERTY', playerId, tileIndex })}
-        className="tabular-nums"
-      >
-        <span>
-          {t.mortgage} (+{currencySymbol}
-          {checks.mortgageVal})
-        </span>
-      </GameButton>
-    );
-  }
-  return (
-    <GameButton
-      variant="sky"
-      size="sm"
-      data-testid={`unmortgage-tile-${tileIndex}`}
-      disabled={!checks.unmortCheck.ok}
-      title={translateRuleReason(checks.unmortCheck.reason, language)}
-      onClick={() => onDispatch({ type: 'UNMORTGAGE_PROPERTY', playerId, tileIndex })}
-      className="tabular-nums"
-    >
-      <span>
-        {t.unmortgage} (−{currencySymbol}
-        {checks.unmortgageCost})
-      </span>
-    </GameButton>
-  );
-}
-
 /** Single deed row inside PropertyManagerModal showing building badges and tactile action buttons. */
 export function PropertyManagerRow({
   tileIndex,
@@ -377,26 +263,17 @@ export function PropertyManagerRow({
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {tile.kind === 'street' && (
-            <PropertyStreetButtons
-              tile={tile}
-              tileIndex={tileIndex}
-              houses={own.houses}
-              playerId={playerId}
-              checks={checks}
-              currencySymbol={board.currencySymbol}
-              language={language}
-              onDispatch={onDispatch}
-            />
-          )}
-          <PropertyMortgageButton
-            mortgaged={own.mortgaged}
+          <PropertyActionButtons
+            tile={tile}
             tileIndex={tileIndex}
+            own={own}
             playerId={playerId}
             checks={checks}
             currencySymbol={board.currencySymbol}
             language={language}
             onDispatch={onDispatch}
+            withTestIds
+            prefixBuildPlus
           />
           <GameButton
             variant={isNotForSale ? 'gold' : 'ghost'}
