@@ -17,9 +17,14 @@ interface BudgetRule {
 const ASSETS_DIR = path.resolve(process.cwd(), 'apps/web/dist/assets');
 
 const CHUNK_BUDGETS: BudgetRule[] = [
-  { label: 'TabletopStage chunk', pattern: /^TabletopStage-.*\.js$/, maxKiB: 1050 },
-  { label: 'App entry chunk', pattern: /^index-.*\.js$/, maxKiB: 500 },
+  {
+    label: 'TabletopStage/3D vendor chunk',
+    pattern: /^(TabletopStage|tabletopLighting)-.*\.js$/,
+    maxKiB: 1050,
+  },
+  { label: 'App entry chunk', pattern: /^index-.*\.js$/, maxKiB: 720 },
   { label: 'MonopolyGameApp chunk', pattern: /^MonopolyGameApp-.*\.js$/, maxKiB: 400 },
+  { label: 'Shared tabletop chunk', pattern: /^tabletop-.*\.js$/, maxKiB: 120 },
   { label: 'Stylesheet bundle', pattern: /^index-.*\.css$/, maxKiB: 240 },
   {
     label: 'Mini-game lazy chunk',

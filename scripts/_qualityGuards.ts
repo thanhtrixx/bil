@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import {
   collectFiles,
   collectWorkspaceDirs,
+  getNodeModifiers,
   PACKAGE_ENTRY_POINTS,
   parseTsFile,
   toPosixRel,
@@ -59,10 +60,7 @@ const LOGICAL_OPS = new Set<ts.SyntaxKind>([
 ]);
 
 function hasExportModifier(node: ts.Node): boolean {
-  return (
-    ts.canHaveModifiers(node) &&
-    Boolean(ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))
-  );
+  return Boolean(getNodeModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword));
 }
 
 function resolveLocalModule(fromAbs: string, spec: string): string | null {
@@ -79,7 +77,11 @@ function resolveLocalModule(fromAbs: string, spec: string): string | null {
 }
 
 function getValueNamedImport(stmt: ts.Statement): { spec: string; clause: ts.ImportClause } | null {
-  if (!ts.isImportDeclaration(stmt) || !stmt.importClause || stmt.importClause.isTypeOnly) {
+  if (
+    !ts.isImportDeclaration(stmt) ||
+    !stmt.importClause ||
+    stmt.importClause.phaseModifier === ts.SyntaxKind.TypeKeyword
+  ) {
     return null;
   }
   if (!ts.isStringLiteral(stmt.moduleSpecifier)) return null;
@@ -292,7 +294,7 @@ function recordDestructuredNamespace(
   if (!pkg) return;
   for (const el of node.name.elements) {
     const key = el.propertyName ?? el.name;
-    if (ts.isIdentifier(key)) addUsedSymbol(used, pkg, key.text);
+    if (key && ts.isIdentifier(key)) addUsedSymbol(used, pkg, key.text);
   }
 }
 
@@ -477,7 +479,7 @@ export function checkBarrelSurface(): string[] {
 
 function hasRuntimeImportBinding(clause: ts.ImportClause | undefined): boolean {
   if (!clause) return true;
-  if (clause.isTypeOnly) return false;
+  if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return false;
   if (clause.name) return true;
   const bindings = clause.namedBindings;
   if (!bindings) return false;

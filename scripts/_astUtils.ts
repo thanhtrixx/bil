@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
 
 /** Public package entry point metadata used for catalog tagging and coverage verification. */
 export interface PackageEntryPoint {
@@ -100,19 +101,34 @@ export function toPosixRel(filePath: string): string {
   return path.relative(process.cwd(), filePath).split(path.sep).join('/');
 }
 
+let sharedTsApi: API | null = null;
+function getTsApi(): API {
+  if (!sharedTsApi) {
+    sharedTsApi = new API();
+    process.once('beforeExit', () => {
+      sharedTsApi?.close();
+      sharedTsApi = null;
+    });
+  }
+  return sharedTsApi;
+}
+
+/** Return modifiers attached to a TS 7 AST node when supported, or undefined. */
+export function getNodeModifiers(node: ts.Node): readonly ts.ModifierLike[] | undefined {
+  if (!ts.canHaveModifiers(node)) return undefined;
+  return (node as { modifiers?: readonly ts.ModifierLike[] }).modifiers;
+}
+
 /** Parse a TypeScript/TSX file into a ts.SourceFile, using an optional path cache. */
 export function parseTsFile(filePath: string, cache?: SfCache): ts.SourceFile {
   const abs = path.resolve(filePath);
   const cached = cache?.get(abs);
   if (cached) return cached;
-  const kind = abs.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const sf = ts.createSourceFile(
-    abs,
-    fs.readFileSync(abs, 'utf-8'),
-    ts.ScriptTarget.Latest,
-    true,
-    kind,
-  );
+  const scriptKind = abs.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const retained = getTsApi().createSourceFile(abs, fs.readFileSync(abs, 'utf-8'), {
+    scriptKind,
+  });
+  const sf = retained.sourceFile;
   cache?.set(abs, sf);
   return sf;
 }
@@ -125,7 +141,9 @@ export function getLineNumber(sf: ts.SourceFile, node: ts.Node): number {
 /** Recursively walk a TypeScript AST; returning false from visit skips descending into children. */
 export function walkAst(node: ts.Node, visit: (n: ts.Node) => boolean | undefined): void {
   if (visit(node) === false) return;
-  ts.forEachChild(node, (child) => walkAst(child, visit));
+  node.forEachChild((child) => {
+    walkAst(child, visit);
+  });
 }
 
 function matchesFile(full: string, name: string, opts: CollectFilesOptions): boolean {

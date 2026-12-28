@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import {
   collectFiles,
   collectNamedExportsFromIndex,
@@ -188,7 +188,7 @@ function extractUseStateSetter(node: ts.Node): string | null {
     return null;
   }
   const el = node.name.elements[1];
-  return el && ts.isBindingElement(el) && ts.isIdentifier(el.name) ? el.name.text : null;
+  return el && ts.isBindingElement(el) && el.name && ts.isIdentifier(el.name) ? el.name.text : null;
 }
 
 function getForbiddenStateCall(call: ts.CallExpression, setters: Set<string>): string | null {

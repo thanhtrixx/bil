@@ -1,6 +1,6 @@
 import path from 'node:path';
 import process from 'node:process';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import {
   collectFiles,
   collectNamedExportsFromIndex,
@@ -167,7 +167,11 @@ function hasDollarCurrencyLiteral(node: ts.Node): boolean {
 function isRawLocalStorage(node: ts.Node): boolean {
   if (!ts.isIdentifier(node) || node.text !== 'localStorage') return false;
   const p = node.parent;
-  if (ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p) || ts.isPropertySignature(p)) {
+  if (
+    ts.isPropertyAssignment(p) ||
+    ts.isPropertyDeclaration(p) ||
+    ts.isPropertySignatureDeclaration(p)
+  ) {
     return p.name !== node;
   }
   if (ts.isPropertyAccessExpression(p) && p.name === node) {

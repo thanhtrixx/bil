@@ -7,12 +7,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import {
   collectFiles,
   collectNamedExportsFromIndex,
   getLineNumber,
   getNamedExportNames,
+  getNodeModifiers,
   PACKAGE_ENTRY_POINTS,
   parseTsFile,
   toPosixRel,
@@ -149,7 +150,7 @@ function collectSourceFiles(roots: string[]): string[] {
 }
 
 const hasMod = (node: ts.Node, kind: ts.SyntaxKind): boolean =>
-  ts.canHaveModifiers(node) && Boolean(ts.getModifiers(node)?.some((m) => m.kind === kind));
+  Boolean(getNodeModifiers(node)?.some((m) => m.kind === kind));
 const modText = (node: ts.Node, kind: ts.SyntaxKind, label: string): string =>
   hasMod(node, kind) ? `${label} ` : '';
 const clean = (t: string): string => t.replace(/\s+/g, ' ').trim();
@@ -227,7 +228,7 @@ function formatMethod(sf: ts.SourceFile, m: ts.MethodDeclaration, ov: NameSet): 
   const name = publicMemberName(sf, m.name);
   if (!name || (m.body && ov.has(name))) return null;
   const mods = `${modText(m, K.StaticKeyword, 'static')}${modText(m, K.AsyncKeyword, 'async')}`;
-  const opt = m.questionToken ? '?' : '';
+  const opt = m.postfixToken?.kind === K.QuestionToken ? '?' : '';
   const sig = `${mods}${name}${opt}${fmtTypeParams(sf, m.typeParameters)}(${fmtParams(sf, m.parameters)})${fmtRet(sf, m.type)}`;
   return fmtEntry(sf, m, sig, '  ');
 }
