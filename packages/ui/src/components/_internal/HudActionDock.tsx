@@ -10,9 +10,9 @@ import { formatMoney } from '@bil/shared';
 import { useT } from '../../i18n/translations';
 import { GameButton, GameIcon, KeycapHint, PlayerMedallion, TitleDeedCard } from '../../primitives';
 import type { BotChatterBubble } from '../../types';
+import { DeedRentPreview } from './DeedRentPreview';
+import { type ActionDockCallbacks, type HudUiSound, TurnActionButtons } from './HudActionButtons';
 import type { CommandDispatch } from './propertyActions';
-
-type HudUiSound = 'uiClick' | 'panelOpen';
 
 const DIE_PIPS: Record<number, ReadonlyArray<readonly [number, number]>> = {
   1: [[12, 12]],
@@ -63,65 +63,6 @@ function MiniDieFace({ value }: { value: number }) {
   );
 }
 
-function DeedRentSummary({
-  tile,
-  currencySymbol,
-  language,
-}: {
-  tile: TileConfig;
-  currencySymbol: string;
-  language: Language;
-}) {
-  const t = useT(language);
-
-  if (tile.kind === 'street') {
-    return (
-      <div className="space-y-1 text-xs">
-        <div className="flex items-center justify-between border-b border-[#231b15]/12 pb-1">
-          <span className="text-[#5c4938]">{t.rentBase}</span>
-          <span className="font-bold tabular-nums">
-            {formatMoney(tile.rents[0], currencySymbol)}
-          </span>
-        </div>
-        <div className="flex items-center justify-between border-b border-[#231b15]/12 pb-1">
-          <span className="text-[#5c4938]">{t.rentMonopoly}</span>
-          <span className="font-bold tabular-nums">
-            {formatMoney(tile.rents[0] * 2, currencySymbol)}
-          </span>
-        </div>
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="text-[#5c4938]">{t.houseCost}</span>
-          <span className="font-semibold tabular-nums">
-            {formatMoney(tile.houseCost, currencySymbol)}
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  if (tile.kind === 'station') {
-    const scale = tile.rents.map((r) => formatMoney(r, currencySymbol)).join(' · ');
-    return (
-      <div className="text-center text-xs">
-        <div className="text-[11px] font-semibold text-[#5c4938]">{t.stationRentLabel}</div>
-        <div className="mt-0.5 font-extrabold tracking-tight text-[#231b15] tabular-nums">
-          {scale}
-        </div>
-      </div>
-    );
-  }
-
-  if (tile.kind === 'utility') {
-    return (
-      <div className="text-center text-[11px] font-semibold text-[#47382b]">
-        {t.utilityRentRule}
-      </div>
-    );
-  }
-
-  return null;
-}
-
 function BuyDeedOfferCard({
   currentTile,
   actingPlayerId,
@@ -158,7 +99,12 @@ function BuyDeedOfferCard({
           ) : undefined
         }
       >
-        <DeedRentSummary tile={currentTile} currencySymbol={currencySymbol} language={language} />
+        <DeedRentPreview
+          tile={currentTile}
+          currencySymbol={currencySymbol}
+          language={language}
+          variant="summary"
+        />
 
         <div className="mt-2.5 flex items-center gap-2">
           <GameButton
@@ -197,250 +143,6 @@ function BuyDeedOfferCard({
         </div>
       </TitleDeedCard>
     </div>
-  );
-}
-
-interface ActionDockCallbacks {
-  onDispatch: CommandDispatch;
-  onOpenProps: () => void;
-  onOpenTrade: () => void;
-  onOpenDebtAssistant?: () => void;
-  onCancelAutoEndTurn?: () => void;
-  onHoverRollDice?: (hovering: boolean) => void;
-  onRequestBankruptcy: () => void;
-  onUiSound?: (id: HudUiSound) => void;
-}
-
-function JailActionButtons({
-  actingPlayerId,
-  legal,
-  language,
-  onDispatch,
-  onUiSound,
-}: {
-  actingPlayerId: string;
-  legal: ReadonlySet<GameCommand['type']>;
-  language: Language;
-  onDispatch: CommandDispatch;
-  onUiSound?: (id: HudUiSound) => void;
-}) {
-  const t = useT(language);
-  return (
-    <>
-      {legal.has('PAY_JAIL_FINE') && (
-        <GameButton
-          variant="gold"
-          size="sm"
-          onClick={() => {
-            onUiSound?.('uiClick');
-            onDispatch({ type: 'PAY_JAIL_FINE', playerId: actingPlayerId });
-          }}
-        >
-          <GameIcon name="jail" className="h-3.5 w-3.5" />
-          <span>{t.payJailFine}</span>
-          {!legal.has('USE_JAIL_CARD') && <KeycapHint label="J" />}
-        </GameButton>
-      )}
-      {legal.has('USE_JAIL_CARD') && (
-        <GameButton
-          variant="sky"
-          size="sm"
-          onClick={() => {
-            onUiSound?.('uiClick');
-            onDispatch({ type: 'USE_JAIL_CARD', playerId: actingPlayerId });
-          }}
-        >
-          <GameIcon name="ticket" className="h-3.5 w-3.5" />
-          <span>{t.useJailCard}</span>
-          <KeycapHint label="J" />
-        </GameButton>
-      )}
-    </>
-  );
-}
-
-function EndTurnButtons({
-  actingPlayerId,
-  autoEndTurnSecondsLeft,
-  language,
-  onDispatch,
-  onCancelAutoEndTurn,
-  onUiSound,
-}: {
-  actingPlayerId: string;
-  autoEndTurnSecondsLeft?: number | null;
-  language: Language;
-  onDispatch: CommandDispatch;
-  onCancelAutoEndTurn?: () => void;
-  onUiSound?: (id: HudUiSound) => void;
-}) {
-  const t = useT(language);
-  return (
-    <>
-      <GameButton
-        variant="sky"
-        size="md"
-        data-testid="end-turn-btn"
-        onClick={() => {
-          onUiSound?.('uiClick');
-          onDispatch({ type: 'END_TURN', playerId: actingPlayerId });
-        }}
-      >
-        <span>
-          {t.endTurn}
-          {autoEndTurnSecondsLeft ? ` (${autoEndTurnSecondsLeft}s)` : ' →'}
-        </span>
-        <KeycapHint label="Space" />
-      </GameButton>
-      {autoEndTurnSecondsLeft !== null &&
-        autoEndTurnSecondsLeft !== undefined &&
-        onCancelAutoEndTurn && (
-          <GameButton variant="ghost" size="sm" onClick={onCancelAutoEndTurn}>
-            {t.keepTurn}
-          </GameButton>
-        )}
-    </>
-  );
-}
-
-function TurnActionButtons({
-  actingPlayerId,
-  legal,
-  canManageProps,
-  buildableCount,
-  autoEndTurnSecondsLeft,
-  language,
-  onDispatch,
-  onOpenProps,
-  onOpenTrade,
-  onOpenDebtAssistant,
-  onCancelAutoEndTurn,
-  onHoverRollDice,
-  onRequestBankruptcy,
-  onUiSound,
-}: ActionDockCallbacks & {
-  actingPlayerId: string;
-  legal: ReadonlySet<GameCommand['type']>;
-  canManageProps: boolean;
-  buildableCount: number;
-  autoEndTurnSecondsLeft?: number | null;
-  language: Language;
-}) {
-  const t = useT(language);
-
-  const act = (sound: HudUiSound, fn: () => void) => () => {
-    onUiSound?.(sound);
-    fn();
-  };
-
-  return (
-    <>
-      {legal.has('ROLL_DICE') && (
-        <GameButton
-          variant="gold"
-          size="lg"
-          pulse
-          data-testid="roll-dice-btn"
-          onMouseEnter={() => onHoverRollDice?.(true)}
-          onMouseLeave={() => onHoverRollDice?.(false)}
-          onClick={act('uiClick', () => {
-            onHoverRollDice?.(false);
-            onDispatch({ type: 'ROLL_DICE', playerId: actingPlayerId });
-          })}
-        >
-          <GameIcon name="dice" className="h-5 w-5" />
-          <span>{t.rollDice}</span>
-          <KeycapHint label="Space" />
-        </GameButton>
-      )}
-
-      <JailActionButtons
-        actingPlayerId={actingPlayerId}
-        legal={legal}
-        language={language}
-        onDispatch={onDispatch}
-        onUiSound={onUiSound}
-      />
-
-      {legal.has('SETTLE_DEBT') && (
-        <GameButton
-          variant="emerald"
-          size="md"
-          onClick={act('uiClick', () =>
-            onDispatch({ type: 'SETTLE_DEBT', playerId: actingPlayerId }),
-          )}
-        >
-          <GameIcon name="check" className="h-4 w-4" />
-          <span>{t.settleDebt}</span>
-          <KeycapHint label="Space" />
-        </GameButton>
-      )}
-
-      {onOpenDebtAssistant && (
-        <GameButton
-          variant="gold"
-          size="md"
-          data-testid="debt-assistant-btn"
-          onClick={act('panelOpen', onOpenDebtAssistant)}
-        >
-          <GameIcon name="sparkle" className="h-4 w-4" />
-          <span>{t.debtOpenAssistant}</span>
-        </GameButton>
-      )}
-
-      {legal.has('DECLARE_BANKRUPTCY') && (
-        <GameButton variant="rose" size="md" onClick={act('panelOpen', onRequestBankruptcy)}>
-          {t.declareBankruptcy}
-        </GameButton>
-      )}
-
-      {canManageProps && (
-        <GameButton
-          variant="wood"
-          size="md"
-          data-testid="manage-props-btn"
-          onClick={act('panelOpen', onOpenProps)}
-          className="relative"
-        >
-          <GameIcon name="house" className="h-4 w-4 text-amber-300" />
-          <span>{t.manageProps}</span>
-          <KeycapHint label="P" />
-          {buildableCount > 0 && (
-            <span
-              role="img"
-              aria-label={`${t.buildHouse}: ${buildableCount}`}
-              className="absolute -top-1.5 -right-1.5 inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-emerald-400 px-1 text-[10px] leading-none font-extrabold text-[#052e16] tabular-nums shadow-[0_0_8px_rgba(52,211,153,0.75)] ring-2 ring-[#1c1511]"
-            >
-              {buildableCount}
-            </span>
-          )}
-        </GameButton>
-      )}
-
-      {legal.has('PROPOSE_TRADE') && (
-        <GameButton
-          variant="wood"
-          size="md"
-          data-testid="trade-btn"
-          onClick={act('panelOpen', onOpenTrade)}
-        >
-          <GameIcon name="trade" className="h-4 w-4 text-sky-300" />
-          <span>{t.trade}</span>
-          <KeycapHint label="T" />
-        </GameButton>
-      )}
-
-      {legal.has('END_TURN') && (
-        <EndTurnButtons
-          actingPlayerId={actingPlayerId}
-          autoEndTurnSecondsLeft={autoEndTurnSecondsLeft}
-          language={language}
-          onDispatch={onDispatch}
-          onCancelAutoEndTurn={onCancelAutoEndTurn}
-          onUiSound={onUiSound}
-        />
-      )}
-    </>
   );
 }
 

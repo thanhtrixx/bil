@@ -1,115 +1,19 @@
-import {
-  type BoardConfig,
-  type DomainEvent,
-  type GameState,
-  getBoardConfig,
-  type Language,
-  type TradeOffer,
-} from '@bil/engine';
+import { type DomainEvent, type GameState, getBoardConfig, type Language } from '@bil/engine';
 import { formatMoney } from '@bil/shared';
 import { translateTradeRejectReason, UI_COPY } from '../../i18n/translations';
-import type { LogCategory } from '../../types';
+import {
+  BOT_MOOD_COPY,
+  bi,
+  creditorIds,
+  type EventFormatContext,
+  type FormattedEventEntry,
+  formatCreditorLabel,
+  formatTradeSummary,
+  JAIL_REASON_COPY,
+  RELEASE_METHOD_COPY,
+} from './eventFormatHelpers';
 
-export interface FormattedEventEntry {
-  text: string;
-  category: Exclude<LogCategory, 'all'>;
-  playerIds: string[];
-  tileIndex?: number;
-}
-
-interface EventFormatContext {
-  board: BoardConfig;
-  lang: Language;
-  state: GameState;
-  t: (typeof UI_COPY)[Language];
-  nameOf: (id: string) => string;
-  tileName: (idx: number) => string;
-}
-
-function bi(ctx: EventFormatContext, vi: string, en: string): string {
-  return ctx.lang === 'vi' ? vi : en;
-}
-
-function formatJailCardsLabel(count: number, lang: Language): string {
-  return lang === 'vi' ? `${count} thẻ ra tù` : `${count} jail card(s)`;
-}
-
-function joinTileNames(indices: readonly number[], board: BoardConfig, lang: Language): string {
-  return indices.map((idx) => board.tiles[idx]?.name[lang] ?? `#${idx}`).join(', ');
-}
-
-function formatTradeSide(
-  cash: number,
-  tileIndices: readonly number[],
-  jailCards: number,
-  board: BoardConfig,
-  lang: Language,
-): string {
-  const parts: string[] = [];
-  if (cash > 0) parts.push(formatMoney(cash, board.currencySymbol));
-  if (tileIndices.length > 0) parts.push(joinTileNames(tileIndices, board, lang));
-  if (jailCards > 0) parts.push(formatJailCardsLabel(jailCards, lang));
-  return parts.length > 0 ? parts.join(' + ') : formatMoney(0, board.currencySymbol);
-}
-
-function formatTradeSummary(offer: TradeOffer, state: GameState, lang: Language): string {
-  const board = getBoardConfig(state.mapId);
-  const left = formatTradeSide(
-    offer.offerCash,
-    offer.offerTileIndices,
-    offer.offerJailCards,
-    board,
-    lang,
-  );
-  const right = formatTradeSide(
-    offer.requestCash,
-    offer.requestTileIndices,
-    offer.requestJailCards,
-    board,
-    lang,
-  );
-  return `(${left} ↔ ${right})`;
-}
-
-const JAIL_REASON_COPY: Record<
-  Extract<DomainEvent, { type: 'SENT_TO_JAIL' }>['reason'],
-  { vi: string; en: string }
-> = {
-  three_doubles: { vi: 'do tung 3 lần đôi', en: 'for rolling 3 doubles' },
-  card: { vi: 'theo thẻ rút', en: 'by card' },
-  tile: { vi: 'từ ô Vào Tù', en: 'from Go To Jail' },
-};
-
-const RELEASE_METHOD_COPY: Record<
-  Extract<DomainEvent, { type: 'RELEASED_FROM_JAIL' }>['method'],
-  { vi: string; en: string }
-> = {
-  doubles: { vi: 'tung được đôi', en: 'rolling doubles' },
-  card: { vi: 'dùng thẻ Ra Tù', en: 'using Jail Card' },
-  fine: { vi: 'nộp phạt', en: 'paying fine' },
-  third_turn_fine: { vi: 'nộp phạt', en: 'paying fine' },
-};
-
-const BOT_MOOD_COPY: Record<
-  Extract<DomainEvent, { type: 'BOT_CHAT' }>['mood'],
-  { vi: string; en: string }
-> = {
-  buy: { vi: 'mua đất', en: 'buying' },
-  auction: { vi: 'đấu giá', en: 'auction' },
-  build: { vi: 'xây nhà', en: 'building' },
-  jail: { vi: 'vào tù', en: 'jail' },
-  trade: { vi: 'giao dịch', en: 'trading' },
-  rent: { vi: 'thu tiền thuê', en: 'rent' },
-};
-
-function creditorIds(debtorId: string, creditorId: string): string[] {
-  return creditorId === 'bank' ? [debtorId] : [debtorId, creditorId];
-}
-
-function formatCreditorLabel(creditorId: string, ctx: EventFormatContext): string {
-  if (creditorId === 'bank') return bi(ctx, 'Ngân hàng', 'Bank');
-  return ctx.nameOf(creditorId);
-}
+export type { FormattedEventEntry };
 
 type EventFormatterMap = {
   [K in DomainEvent['type']]: (

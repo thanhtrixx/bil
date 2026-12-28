@@ -1,6 +1,7 @@
 import { type GameState, getBoardConfig, getGroupTiles, type Language } from '@bil/engine';
 import { useT } from '../i18n/translations';
 import { GameButton, GameIcon, TitleDeedCard } from '../primitives';
+import { DeedRentPreview } from './_internal/DeedRentPreview';
 import {
   type CommandDispatch,
   evaluatePropertyActions,
@@ -10,7 +11,6 @@ import {
   TileDeedActions,
   TileOwnershipStats,
   TileQuickTradeButton,
-  TileRentSchedule,
 } from './_internal/TileInspectorParts';
 
 interface TileInspectorCardProps {
@@ -137,7 +137,12 @@ export function TileInspectorCard({
         mortgagedLabel={t.mortgaged}
         compact
       >
-        <TileRentSchedule tile={tile} currencySymbol={board.currencySymbol} language={language} />
+        <DeedRentPreview
+          tile={tile}
+          currencySymbol={board.currencySymbol}
+          language={language}
+          variant="full"
+        />
       </TitleDeedCard>
 
       <div className="game-panel-inset mt-2.5 rounded-xl p-2.5">
