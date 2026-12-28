@@ -57,7 +57,7 @@ A task is **NOT complete** until `pnpm run check` exits with code `0` (and `pnpm
 - `dead`: Zero `knip` unused files, exports, types, or dependencies.
 - `dup`: Zero `jscpd` duplicate-code clones (`threshold: 0`).
 - `health`: Zero `check-code-health.ts` violations (i18n parity, engine/worker purity, scene-3d GPU hygiene, public catalog coverage, file-size & tight ratchet, duplicate/shadow functions, canonical API enforcement, and doc-drift).
-- `test:unit`: All Vitest suites across all 8 workspaces (`test:game-core`, `test:engine`, `test:worker`, `test:shared`, `test:audio`, `test:scene-3d`, `test:ui`, `test:web`) pass.
+- `test:unit`: All Vitest suites across all 13 workspaces (`test:game-core`, `test:game-uno`, `test:game-bau-cua`, `test:game-lo-to`, `test:game-tien-len`, `test:game-xi-dach`, `test:engine`, `test:worker`, `test:shared`, `test:audio`, `test:scene-3d`, `test:ui`, `test:web`) pass.
 - `verify:all`: Full `check:ci` + production `build` + Playwright visual regression & WebGL budget tests.
 
 ## 8. Cloud ↔ Local Sync (`ssync`)

@@ -11,6 +11,7 @@ import ts from 'typescript';
 import {
   collectFiles,
   collectNamedExportsFromIndex,
+  collectWorkspaceDirs,
   getLineNumber,
   PACKAGE_ENTRY_POINTS,
   parseTsFile,
@@ -19,27 +20,21 @@ import {
 } from '#ast-utils';
 import { checkDocDrift } from '#doc-drift';
 import { checkCanonicalApis, checkDupAndShadowFns } from '#health-guards';
+import {
+  checkBarrelSurface,
+  checkNumericRatchetTight,
+  checkSharedTestGate,
+  checkTsxComplexityRatchet,
+} from '#quality-guards';
 
 type StrMap = Map<string, string>;
 
 const DEFAULT_MAX_LINES = 450;
 const TS_ONLY = new Set(['.ts']);
 const TS_AND_TSX = new Set(['.ts', '.tsx']);
+const FILE_SIZE_EXTS = new Set(['.ts', '.tsx', '.css']);
 
-const FILE_SIZE_RATCHET: Record<string, number> = {
-  'packages/ui/src/components/_internal/AuctionParts.tsx': 760,
-  'packages/ui/src/components/_internal/TradeParts.tsx': 735,
-  'packages/ui/src/components/_internal/HudActionDock.tsx': 666,
-  'packages/scene-3d/src/board/CenterDiorama.tsx': 658,
-  'packages/ui/src/components/LobbyScreen.tsx': 578,
-  'packages/ui/src/components/_internal/PropertyManagerParts.tsx': 473,
-  'packages/ui/src/components/TradeModal.tsx': 564,
-  'packages/engine/src/rules/trade.ts': 545,
-  'packages/ui/src/components/OnlineLobbyPanel.tsx': 471,
-  'packages/engine/src/reducer/_internal/handlers.ts': 486,
-  'packages/ui/src/components/_internal/eventFormatters.ts': 458,
-  'packages/scene-3d/src/board/_internal/landmarkBatcherGen2.ts': 464,
-};
+const FILE_SIZE_RATCHET: Record<string, number> = {};
 
 const FILE_SIZE_EXCLUDED_REL = new Set([
   'packages/ui/src/i18n/translations.ts',
@@ -260,14 +255,7 @@ function checkPublicCatalogCoverage(): string[] {
 }
 
 function collectWorkspaceSrcRoots(): string[] {
-  return ['packages', 'apps'].flatMap((parent) => {
-    const dir = path.resolve(process.cwd(), parent);
-    if (!fs.existsSync(dir)) return [];
-    return fs
-      .readdirSync(dir, { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => path.join(parent, e.name, 'src'));
-  });
+  return collectWorkspaceDirs().map((dir) => path.join(dir, 'src'));
 }
 
 function countLines(fp: string): number {
@@ -277,7 +265,7 @@ function countLines(fp: string): number {
 
 function checkFileSizeRatchet(): string[] {
   const errors: string[] = [];
-  for (const fp of collectFiles(collectWorkspaceSrcRoots(), { extensions: TS_AND_TSX })) {
+  for (const fp of collectFiles(collectWorkspaceSrcRoots(), { extensions: FILE_SIZE_EXTS })) {
     const rel = toPosixRel(fp);
     const base = path.basename(fp);
     if (FILE_SIZE_EXCLUDED_REL.has(rel) || FILE_SIZE_EXCLUDED_BASENAMES.has(base)) continue;
@@ -289,25 +277,15 @@ function checkFileSizeRatchet(): string[] {
 }
 
 function checkRatchetTight(): string[] {
-  const errors: string[] = [];
-  for (const [rel, limit] of Object.entries(FILE_SIZE_RATCHET)) {
-    const abs = path.resolve(process.cwd(), rel);
-    if (!fs.existsSync(abs)) {
-      errors.push(`[ratchet-tight] ${rel} no longer exists; remove it from FILE_SIZE_RATCHET`);
-      continue;
-    }
-    const actual = countLines(abs);
-    if (limit <= DEFAULT_MAX_LINES || actual <= DEFAULT_MAX_LINES) {
-      errors.push(
-        `[ratchet-tight] ${rel} has ${actual} lines (<= ${DEFAULT_MAX_LINES}); remove it from FILE_SIZE_RATCHET`,
-      );
-    } else if (limit - actual > MAX_RATCHET_SLACK) {
-      errors.push(
-        `[ratchet-tight] ${rel} has ${limit - actual} lines of slack (limit: ${limit}, actual: ${actual}); tighten FILE_SIZE_RATCHET`,
-      );
-    }
-  }
-  return errors;
+  return checkNumericRatchetTight(
+    FILE_SIZE_RATCHET,
+    DEFAULT_MAX_LINES,
+    MAX_RATCHET_SLACK,
+    'ratchet-tight',
+    countLines,
+    'FILE_SIZE_RATCHET',
+    'lines',
+  );
 }
 
 function main(): void {
@@ -321,6 +299,9 @@ function main(): void {
     ...checkRatchetTight(),
     ...checkDupAndShadowFns(workspaceRoots),
     ...checkCanonicalApis(workspaceRoots),
+    ...checkBarrelSurface(),
+    ...checkSharedTestGate(),
+    ...checkTsxComplexityRatchet(),
     ...checkDocDrift(workspaceRoots),
   ];
   if (allErrors.length > 0) {
@@ -329,7 +310,7 @@ function main(): void {
     process.exit(1);
   }
   console.log(
-    'OK: All code health checks passed (i18n, engine purity, GPU hygiene, catalog coverage, file-size ratchet, dup/shadow, canonical-api, doc-drift).',
+    'OK: All code health checks passed (i18n, engine purity, GPU hygiene, catalog coverage, file-size ratchet, dup/shadow, canonical-api, barrel-surface, shared-test-gate, tsx-complexity, doc-drift).',
   );
 }
 

@@ -18,7 +18,7 @@
 | `@bil/engine` | `packages/engine/src/index.ts` | 98 |
 | `@bil/audio` | `packages/audio/src/index.ts` | 3 |
 | `@bil/scene-3d` | `packages/scene-3d/src/index.ts` | 18 |
-| `@bil/scene-3d/tabletop` | `packages/scene-3d/src/tabletop/index.ts` | 118 |
+| `@bil/scene-3d/tabletop` | `packages/scene-3d/src/tabletop/index.ts` | 14 |
 | `@bil/ui` | `packages/ui/src/index.ts` | 95 |
 | `@bil/ui/primitives` | `packages/ui/src/primitives/index.ts` | 57 |
 
@@ -26,32 +26,39 @@
 - `export function App()` (L95) — Root multi-game portal shell that lazily loads individual games on demand.
 
 ## `apps/web/src/games/bau-cua/BauCuaGameApp.tsx` *(internal to `apps/web`)*
-- `export interface BauCuaGameAppProps` (L41) — Props for the lazily loaded Bầu Cua Tôm Cá game application.
-- `export default function BauCuaGameApp({ initialRoomCode, guestProfile, onBackToPortal, }: BauCuaGameAppProps)` (L48) — Lazily loaded Bầu Cua Tôm Cá client supporting offline bot play and online Cloudflare DO rooms.
+- `export interface BauCuaGameAppProps` (L43) — Props for the lazily loaded Bầu Cua Tôm Cá game application.
+- `export default function BauCuaGameApp({ initialRoomCode, guestProfile, onBackToPortal, }: BauCuaGameAppProps)` (L50) — Lazily loaded Bầu Cua Tôm Cá client supporting offline bot play and online Cloudflare DO rooms.
 
 ## `apps/web/src/games/lo-to/LoToGameApp.tsx` *(internal to `apps/web`)*
-- `export interface LoToGameAppProps` (L87) — Props for the lazily loaded Lô Tô Hội Xuân 3D application shell.
-- `export default function LoToGameApp({ initialRoomCode, guestProfile, onBackToPortal, }: LoToGameAppProps)` (L94) — Lazily loaded Lô Tô Hội Xuân experience supporting offline bots and online DO rooms.
+- `export interface LoToGameAppProps` (L88) — Props for the lazily loaded Lô Tô Hội Xuân 3D application shell.
+- `export default function LoToGameApp({ initialRoomCode, guestProfile, onBackToPortal, }: LoToGameAppProps)` (L95) — Lazily loaded Lô Tô Hội Xuân experience supporting offline bots and online DO rooms.
 
 ## `apps/web/src/games/monopoly/MonopolyGameApp.tsx` *(internal to `apps/web`)*
-- `export interface MonopolyGameAppProps` (L95) — Props for the lazily loaded Monopoly 3D application shell.
-- `export default function MonopolyGameApp({ initialRoomCode, guestProfile, onBackToPortal, }: MonopolyGameAppProps)` (L102) — Lazily loaded 3D Monopoly experience mounting one persistent BoardCanvas under LobbyScreen or HudOverlay.
+- `export interface MonopolyGameAppProps` (L9) — Props for the lazily loaded Monopoly 3D application shell.
+- `export default function MonopolyGameApp(props: MonopolyGameAppProps)` (L16) — Lazily loaded 3D Monopoly experience mounting one persistent BoardCanvas under LobbyScreen or HudOverlay.
+
+## `apps/web/src/games/shared/CardHandDock.tsx` *(internal to `apps/web`)*
+- `export interface CardHandDockItem` (L6) — Per-card display props and drag/click callbacks passed into CardHandDock.
+- `export interface CardHandDockProps<TCard extends { readonly id: string }>` (L15) — Props for the shared drag-enabled playing card hand dock footer.
+- `export function CardHandDock<TCard extends { readonly id: string }>({ cards, ariaLabel, handTestId, isCompact, emptyText = '—', fanClassName, footerClassName = DEFAULT_FOOTER_CLASS, toolbar, dragHandlers, renderCardState, }: CardHandDockProps<TCard>)` (L32) — Shared responsive card hand dock wrapping HandFan and drag-to-play PlayingCard items.
 
 ## `apps/web/src/games/shared/GameLobbyChrome.tsx` *(internal to `apps/web`)*
-- `export function isRoomSeatHost(room: GenericRoomSnapshot | null, playerId: string | null): boolean` (L8) — Check whether the given player ID currently occupies the host seat in a room snapshot.
-- `export function mapSessionToLobbyProps<TView, TConfig>(session: UseGameRoomSessionResult<TView>, onBackToPortal?: () => void, onUiSound?: () => void): SharedLobbyRoomProps<TConfig>` (L31) — Map a useGameRoomSession return object into shared lobby panel callback props.
-- `export function GameLobbyHeader({ emoji, crest, title, subtitle, backPortalLabel, onBackToPortal, onUiSound, }: { emoji?: string; crest?: ReactNode; title: string; subtitle: string; backPortalLabel: string; onBackToPortal?: () => void; onUiSound?: () => void; })` (L54) — Standardized lobby header with emoji/title, subtitle, and optional Back to Portal button.
-- `export function OnlineLobbyTabBody({ language, errorMessage, roomCode, isBusy, createTestId, onRoomCodeChange, onCreate, onJoin, children, }: { language: 'vi' | 'en'; errorMessage: string | null; roomCode: string; isBusy: boolean; createTestId: string; onRoomCodeChange: (nextCode: string) => void; onCreate: () => void; onJoin: (cleanCode: string) => void; children?: ReactNode; })` (L158) — Shared online lobby tab section displaying error banner, config slot, and create/join controls.
+- `export function mapSessionToLobbyProps<TView, TConfig>(session: UseGameRoomSessionResult<TView>, onBackToPortal?: () => void, onUiSound?: () => void): SharedLobbyRoomProps<TConfig>` (L25) — Map a useGameRoomSession return object into shared lobby panel callback props.
+- `export function GameLobbyHeader({ emoji, crest, title, subtitle, backPortalLabel, onBackToPortal, onUiSound, }: { emoji?: string; crest?: ReactNode; title: string; subtitle: string; backPortalLabel: string; onBackToPortal?: () => void; onUiSound?: () => void; })` (L48) — Standardized lobby header with emoji/title, subtitle, and optional Back to Portal button.
+- `export function LobbyModeSwitch({ activeMode, offlineLabel, onlineLabel, onSelect, onUiSound, onlineActiveClass, }: { activeMode: 'offline' | 'online'; offlineLabel: string; onlineLabel: string; onSelect: (mode: 'offline' | 'online') => void; onUiSound?: () => void; onlineActiveClass?: string; })` (L99) — Segmented offline/online mode toggle button bar shared across mini-game lobbies.
+- `export function LobbyPillGroup({ label, options, selected, disabled = false, formatOption, onSelect, }: { label: string; options: readonly number[]; selected: number; disabled?: boolean; formatOption?: (value: number) => string; onSelect: (value: number) => void; })` (L145) — Labeled row of selectable numeric preset pills shared across mini-game lobbies.
+- `export function OnlineLobbyTabBody({ language, errorMessage, roomCode, isBusy, createTestId, onRoomCodeChange, onCreate, onJoin, children, }: { language: 'vi' | 'en'; errorMessage: string | null; roomCode: string; isBusy: boolean; createTestId: string; onRoomCodeChange: (nextCode: string) => void; onCreate: () => void; onJoin: (cleanCode: string) => void; children?: ReactNode; })` (L243) — Shared online lobby tab section displaying error banner, config slot, and create/join controls.
 
 ## `apps/web/src/games/shared/GameTableHeader.tsx` *(internal to `apps/web`)*
 - `export function buildBaseSeatStripItem(player: { id: string; name: string; avatar: string; color: string; isBot?: boolean }, activePlayerId: string | null, localPlayerId: string | null, badgeText: string): SeatStripItem` (L7) — Build the shared SeatStripItem identity and turn-state fields for a multiplayer seat.
 - `export function resolveTabletopQuality(detectFallback: () => QualityTier): QualityTier` (L26) — Return the saved user quality tier when set, otherwise invoke the provided detector fallback.
 - `export function useIsCompactViewport(): boolean` (L31) — Track whether the viewport matches mobile card sizing (max-width: 639px).
 - `export interface GameTableHeaderProps` (L48) — Props for the shared tabletop header with title, round/phase pills, nav buttons, and seat strip.
-- `export function GameTableHeader({ emoji, crest, title, roundText, roomCode, phaseLabel, phaseToneClass = 'border-amber-300/60 bg-amber-500/20 text-amber-200', isSpectator, spectatorLabel, backLobbyLabel, backPortalLabel, seatStripTestId, seats, onBackToLobby, onBackToPortal, }: GameTableHeaderProps)` (L67) — Shared responsive header bar and seat strip used across festive multiplayer game tables.
+- `export function GameTableHeader({ emoji, crest, title, roundText, roomCode, phaseLabel, phaseToneClass = 'border-amber-300/60 bg-amber-500/20 text-amber-200', isSpectator, spectatorLabel, backLobbyLabel, backPortalLabel, seatStripTestId, seats, framed = false, onBackToLobby, onBackToPortal, }: GameTableHeaderProps)` (L68) — Shared responsive header bar and seat strip used across festive multiplayer game tables.
+- `export function GameTableViewport({ bgClass, stage, shaking = false, children, overlays, }: { bgClass: string; stage: ReactNode; shaking?: boolean; children: ReactNode; overlays?: ReactNode; })` (L149) — Full-viewport tabletop shell layering a 3D stage, pointer-safe HUD column, and overlays.
 
 ## `apps/web/src/games/shared/OnlineWaitingRoom.tsx` *(internal to `apps/web`)*
-- `export interface OnlineWaitingRoomProps` (L9) — Props for the reusable online waiting room panel shared across 2D games.
+- `export interface OnlineWaitingRoomProps` (L10) — Props for the reusable online waiting room panel shared across 2D games.
 
 ## `apps/web/src/games/shared/standardCardView.ts` *(internal to `apps/web`)*
 - `export interface PlayingCardViewProps` (L6) — Presentation props mapped from a StandardCard for rendering with @bil/ui PlayingCard.
@@ -65,29 +72,33 @@
 - `export interface GameJuiceRule<TEvent>` (L6) — Declarative audio + visual juice recipe triggered when a domain event arrives.
 - `export type GameJuiceMap<TEvent extends { readonly type: string }> = { [K in TEvent['type']]?: GameJuiceRule<Extract<TEvent, { readonly type: K }>...` (L18) — Partial map of domain event types to synchronized audio/motion choreography rules.
 - `export interface ActiveJuiceCallout` (L23) — Active callout state returned by useGameJuice for rendering ImpactCallout.
-- `export function resolveCalloutProps(callout: ActiveJuiceCallout | null | undefined, fallbackText: string | null = null, fallbackKey: string | number = 0, fallbackTone: ImpactCalloutTone = 'gold')` (L58) — Normalize an optional ActiveJuiceCallout with fallback text, key, and tone for ImpactCallout.
-- `export function useGameJuice<TEvent extends { readonly type: string }>(map: GameJuiceMap<TEvent>)` (L72) — Orchestrate synchronized SFX, ImpactCallout banners, screen shake, and confetti from domain events.
+- `export interface ResolvedJuiceEvent` (L30) — Pure outcome produced by evaluating a single GameJuiceRule against a domain event.
+- `export function resolveJuiceEvent<TEvent>(rule: GameJuiceRule<TEvent>, event: TEvent): ResolvedJuiceEvent` (L42) — Evaluate a declarative juice rule against a domain event into pure SFX and visual triggers.
+- `export function resolveCalloutProps(callout: ActiveJuiceCallout | null | undefined, fallbackText: string | null = null, fallbackKey: string | number = 0, fallbackTone: ImpactCalloutTone = 'gold')` (L78) — Normalize an optional ActiveJuiceCallout with fallback text, key, and tone for ImpactCallout.
+- `export function useGameJuice<TEvent extends { readonly type: string }>(map: GameJuiceMap<TEvent>)` (L92) — Orchestrate synchronized SFX, ImpactCallout banners, screen shake, and confetti from domain events.
 
 ## `apps/web/src/games/shared/useGameRoomSession.ts` *(internal to `apps/web`)*
 - `export const BOT_NAMES = ['Mai', 'Phúc', 'Lộc', 'Thọ', 'Lan', 'Tùng'] as const` (L14) — Default Vietnamese bot display names for offline 2D matches.
 - `export interface UseGameRoomSessionOptions<TEvent>` (L25) — Configuration options for the shared useGameRoomSession hook.
 - `export interface UseGameRoomSessionResult<TView>` (L37) — State and room actions exposed by useGameRoomSession.
-- `export function applyOfflineCommandWithRef<TState, TCommand, TEvent>(stateRef: { current: TState | null }, applyFn: ( state: TState, cmd: TCommand, ctx: { nowMs: number }, ) => { ok: true; state: TState; events: readonly TEvent[] } | { ok: false; error: string }, cmd: TCommand, callbacks: { setState: (next: TState) => void; setError: (msg: string) => void; clearError: () => void; onEvents?: (events: readonly TEvent[]) => void; }): void` (L84) — Apply a pure domain command to an offline state ref, syncing errors, state, and domain events.
-- `export function leaveActiveMatchToLobby<TState, TView>(session: Pick<UseGameRoomSessionResult<TView>, 'roomLive' | 'leaveRoom' | 'clearError'>, offlineStateRef: { current: TState | null }, setOfflineState: (next: TState | null) => void): void` (L113) — Leave an active online room or clear local offline match state and stale errors.
-- `export function buildOfflineMatchSeats(count: number, profile?: GuestProfile, humanId = 'local-seat', botPrefix = 'bot-'): MatchPlayerSeat[]` (L128) — Build deterministic offline match seats with one local human seat followed by AI bots.
-- `export function useGameRoomSession<TView, TEvent = unknown>({ gameId, guestProfile, initialRoomCode, localSeatId = 'local-seat', defaultTurnTimerSeconds = 25, onEvents, }: UseGameRoomSessionOptions<TEvent>): UseGameRoomSessionResult<TView>` (L157) — Manage RemoteGameSession lifecycle, room actions, and synced view state for online 2D games.
+- `export function isRoomSeatHost(room: GenericRoomSnapshot | null, playerId: string | null): boolean` (L79) — Check whether the given player ID currently occupies the host seat in a room snapshot.
+- `export function resolveActiveGameView<TState, TView>(roomLive: boolean, roomView: TView | null, offlineState: TState | null, projectState: (state: TState, localSeatId: string) => TView, localSeatId: string): TView | null` (L85) — Resolve the active view from a live online room or projected offline match state.
+- `export function applyOfflineCommandWithRef<TState, TCommand, TEvent>(stateRef: { current: TState | null }, applyFn: ( state: TState, cmd: TCommand, ctx: { nowMs: number }, ) => { ok: true; state: TState; events: readonly TEvent[] } | { ok: false; error: string }, cmd: TCommand, callbacks: { setState: (next: TState) => void; setError: (msg: string) => void; clearError: () => void; onEvents?: (events: readonly TEvent[]) => void; }): void` (L97) — Apply a pure domain command to an offline state ref, syncing errors, state, and domain events.
+- `export function leaveActiveMatchToLobby<TState, TView>(session: Pick<UseGameRoomSessionResult<TView>, 'roomLive' | 'leaveRoom' | 'clearError'>, offlineStateRef: { current: TState | null }, setOfflineState: (next: TState | null) => void): void` (L126) — Leave an active online room or clear local offline match state and stale errors.
+- `export function buildOfflineMatchSeats(count: number, profile?: GuestProfile, humanId = 'local-seat', botPrefix = 'bot-'): MatchPlayerSeat[]` (L141) — Build deterministic offline match seats with one local human seat followed by AI bots.
+- `export function useGameRoomSession<TView, TEvent = unknown>({ gameId, guestProfile, initialRoomCode, localSeatId = 'local-seat', defaultTurnTimerSeconds = 25, onEvents, }: UseGameRoomSessionOptions<TEvent>): UseGameRoomSessionResult<TView>` (L170) — Manage RemoteGameSession lifecycle, room actions, and synced view state for online 2D games.
 
 ## `apps/web/src/games/tien-len/TienLenGameApp.tsx` *(internal to `apps/web`)*
-- `export interface TienLenGameAppProps` (L44) — Props for the lazily loaded 3D Tiến Lên Miền Nam client.
-- `export default function TienLenGameApp({ initialRoomCode, guestProfile, onBackToPortal, }: TienLenGameAppProps)` (L51) — Lazily loaded Tiến Lên Miền Nam client supporting offline bots and Cloudflare DO rooms.
+- `export interface TienLenGameAppProps` (L47) — Props for the lazily loaded 3D Tiến Lên Miền Nam client.
+- `export default function TienLenGameApp({ initialRoomCode, guestProfile, onBackToPortal, }: TienLenGameAppProps)` (L54) — Lazily loaded Tiến Lên Miền Nam client supporting offline bots and Cloudflare DO rooms.
 
 ## `apps/web/src/games/uno/UnoGameApp.tsx` *(internal to `apps/web`)*
-- `export interface UnoGameAppProps` (L56) — Props for the lazily loaded UNO 3D application shell.
-- `export default function UnoGameApp({ initialRoomCode, guestProfile, onBackToPortal, }: UnoGameAppProps)` (L63) — Lazily loaded UNO 3D experience supporting offline bots and online Cloudflare DO rooms.
+- `export interface UnoGameAppProps` (L57) — Props for the lazily loaded UNO 3D application shell.
+- `export default function UnoGameApp({ initialRoomCode, guestProfile, onBackToPortal, }: UnoGameAppProps)` (L64) — Lazily loaded UNO 3D experience supporting offline bots and online Cloudflare DO rooms.
 
 ## `apps/web/src/games/xi-dach/XiDachGameApp.tsx` *(internal to `apps/web`)*
-- `export interface XiDachGameAppProps` (L25) — Props for the lazily loaded 3D Xì Dách Tết game client.
-- `export default function XiDachGameApp({ initialRoomCode, guestProfile, onBackToPortal, }: XiDachGameAppProps)` (L50) — Lazily loaded Xì Dách Tết client supporting offline bots and online Cloudflare DO rooms.
+- `export interface XiDachGameAppProps` (L31) — Props for the lazily loaded 3D Xì Dách Tết game client.
+- `export default function XiDachGameApp({ initialRoomCode, guestProfile, onBackToPortal, }: XiDachGameAppProps)` (L56) — Lazily loaded Xì Dách Tết client supporting offline bots and online Cloudflare DO rooms.
 
 ## `apps/web/src/hooks/useBotController.ts` *(internal to `apps/web`)*
 - `export function useBotController()` (L27) — React hook that automatically schedules bot commands and handles bot fast-forward speed.
@@ -144,7 +155,7 @@
 
 ## `packages/audio/src/soundEngine.ts` *(public: `@bil/audio`)*
 - `export type SoundEffectId = | 'diceRoll' | 'doublesChime' | 'tokenHop' | 'buyProperty' | 'cashGain' | 'ca...` (L8) — Identifier for procedural Web Audio sound effects synthesized by soundEngine.
-- `export const soundEngine = new SoundEngine()` (L241) — Singleton procedural Web Audio SFX and chill BGM synthesizer driven by DomainEvents.
+- `export const soundEngine = new SoundEngine()` (L257) — Singleton procedural Web Audio SFX and chill BGM synthesizer driven by DomainEvents.
 
 ## `packages/engine/src/bot/botAgent.ts` *(public: `@bil/engine`)*
 - `export function evaluateBotTradeDecision(state: GameState, botPlayerId: string, trade: TradeOffer): { accept: boolean; reason?: TradeRejectReason }` (L21) — Evaluates whether a bot should accept or reject an incoming trade offer, and why.
@@ -182,7 +193,6 @@
 ## `packages/engine/src/reducer/applyCommand.ts` *(public: `@bil/engine`)*
 - `export function createInitialState(config: GameSetupConfig): { state: GameState; events: DomainEvent[]; }` (L25) — Create a deterministic initial GameState and GAME_STARTED event from setup config and seed.
 - `export function applyCommand(state: GameState, rawCommand: GameCommand): ApplyCommandResult` (L98) — Pure reducer: validate and apply a GameCommand, returning immutable next state and DomainEvents.
-- `export type ApplyCommandResult = { ok: true; state: GameState; events: DomainEvent[] } | { ok: false; error: s...` (L48) — Discriminated result returned by applyCommand and command handlers, containing next state and events on success.
 - `export function getBuildableTiles(state: GameState, playerId: string): number[]` (L14) — Return indices of street tiles where playerId can currently build a house or hotel.
 - `export function getSellableTiles(state: GameState, playerId: string): number[]` (L22) — Return indices of street tiles where playerId can currently sell a house or downgrade a hotel.
 - `export function getMortgageableTiles(state: GameState, playerId: string): number[]` (L30) — Return indices of owned tiles that playerId can currently mortgage.
@@ -254,23 +264,23 @@
 
 ## `packages/engine/src/rules/movement.ts` *(public: `@bil/engine`)*
 - `export function sendPlayerToJail(state: GameState, playerId: string, reason: 'tile' | 'three_doubles' | 'card'): MovementOutcome` (L21) — Move playerId directly to Jail (tile 10), clear doublesCount, set POST_ROLL phase, and emit movement/jail events.
-- `export function movePlayerToTile(state: GameState, board: BoardConfig, playerId: string, targetTile: number, collectGo: boolean, reason: 'roll' | 'card', diceTotal: number): MovementOutcome` (L131) — Move player directly to targetTile (optionally collecting GO salary) and resolve tile landing.
-- `export function movePlayerBySteps(state: GameState, board: BoardConfig, playerId: string, delta: number, reason: 'roll' | 'card', diceTotal: number): MovementOutcome` (L158) — Move player by a signed step delta, awarding GO salary when wrapping forward, and resolve landing.
-- `export function resolveTileLanding(state: GameState, board: BoardConfig, playerId: string, diceTotal: number): MovementOutcome` (L276) — Resolve landing effects (tax, card draw, buy decision, rent, Free Parking, or Go To Jail) for playerId's current tile.
+- `export function movePlayerToTile(state: GameState, board: BoardConfig, playerId: string, targetTile: number, collectGo: boolean, reason: 'roll' | 'card', diceTotal: number): MovementOutcome` (L134) — Move player directly to targetTile (optionally collecting GO salary) and resolve tile landing.
+- `export function movePlayerBySteps(state: GameState, board: BoardConfig, playerId: string, delta: number, reason: 'roll' | 'card', diceTotal: number): MovementOutcome` (L161) — Move player by a signed step delta, awarding GO salary when wrapping forward, and resolve landing.
+- `export function resolveTileLanding(state: GameState, board: BoardConfig, playerId: string, diceTotal: number): MovementOutcome` (L279) — Resolve landing effects (tax, card draw, buy decision, rent, Free Parking, or Go To Jail) for playerId's current tile.
 
 ## `packages/engine/src/rules/rent.ts` *(public: `@bil/engine`)*
 - `export function calculateRent(state: GameState, board: BoardConfig, tileIndex: number, diceTotal: number): number` (L59) — Calculate exact rent owed on tileIndex considering monopoly, houses, stations, utilities, and card overrides.
 
 ## `packages/engine/src/rules/trade.ts` *(public: `@bil/engine`)*
-- `export interface TradeFairnessEvaluation` (L24) — Quantitative breakdown of a TradeOffer used by UI fairness meters and AI bot evaluators.
-- `export function evaluateTradeFairness(state: GameState, board: BoardConfig, offer: TradeOffer): TradeFairnessEvaluation` (L56) — Evaluates the material value and monopoly-completion impact of a trade offer without mutating state.
-- `export function validateTradeOffer(state: GameState, board: BoardConfig, offer: TradeOffer): TradeValidationResult` (L178) — Validate that both sides of a TradeOffer own the offered assets, have sufficient cash, and no houses block street trades.
-- `export function applyProposeTrade(state: GameState, board: BoardConfig, offer: TradeOffer): { ok: true; state: GameState; events: DomainEvent[] } | { ok: false; error: string }` (L223) — Validate and store a pending TradeOffer on GameState, recording bot offer turn cooldowns if applicable.
-- `export function applyAcceptTrade(state: GameState, board: BoardConfig, playerId: string): TradeActionResult` (L271) — Execute the pending TradeOffer for the recipient, transferring assets and checking new monopolies.
-- `export interface RejectTradeOptions` (L349) — Optional rejection reason, tile-lock, and proposer-mute settings for applyRejectTrade.
-- `export function applyRejectTrade(state: GameState, board: BoardConfig, playerId: string, opts: RejectTradeOptions = {}): TradeActionResult` (L416) — Decline the pending TradeOffer as recipient, recording cooldown backoff and optional tile locks or proposer mutes.
-- `export function applyUpdateTradePreferences(state: GameState, cmd: Extract<GameCommand, { type: 'UPDATE_TRADE_PREFERENCES' }>): TradeActionResult` (L483) — Toggle not-for-sale tile locks, proposer mutes, or bot trade auto-decline preferences for a player.
-- `export function applyCancelTrade(state: GameState, playerId: string): TradeActionResult` (L533) — Withdraw the pending TradeOffer as its original proposer.
+- `export interface TradeFairnessEvaluation` (L30) — Quantitative breakdown of a TradeOffer used by UI fairness meters and AI bot evaluators.
+- `export function evaluateTradeFairness(state: GameState, board: BoardConfig, offer: TradeOffer): TradeFairnessEvaluation` (L41) — Evaluates the material value and monopoly-completion impact of a trade offer without mutating state.
+- `export function validateTradeOffer(state: GameState, board: BoardConfig, offer: TradeOffer): TradeValidationResult` (L101) — Validate that both sides of a TradeOffer own the offered assets, have sufficient cash, and no houses block street trades.
+- `export function applyProposeTrade(state: GameState, board: BoardConfig, offer: TradeOffer): { ok: true; state: GameState; events: DomainEvent[] } | { ok: false; error: string }` (L146) — Validate and store a pending TradeOffer on GameState, recording bot offer turn cooldowns if applicable.
+- `export function applyAcceptTrade(state: GameState, board: BoardConfig, playerId: string): TradeActionResult` (L174) — Execute the pending TradeOffer for the recipient, transferring assets and checking new monopolies.
+- `export interface RejectTradeOptions` (L252) — Optional rejection reason, tile-lock, and proposer-mute settings for applyRejectTrade.
+- `export function applyRejectTrade(state: GameState, board: BoardConfig, playerId: string, opts: RejectTradeOptions = {}): TradeActionResult` (L259) — Decline the pending TradeOffer as recipient, recording cooldown backoff and optional tile locks or proposer mutes.
+- `export function applyUpdateTradePreferences(state: GameState, cmd: Extract<GameCommand, { type: 'UPDATE_TRADE_PREFERENCES' }>): TradeActionResult` (L314) — Toggle not-for-sale tile locks, proposer mutes, or bot trade auto-decline preferences for a player.
+- `export function applyCancelTrade(state: GameState, playerId: string): TradeActionResult` (L364) — Withdraw the pending TradeOffer as its original proposer.
 
 ## `packages/engine/src/session.ts` *(public: `@bil/engine`)*
 - `export interface GameTransport` (L7) — Transport-agnostic game session contract enabling local or future network play.
@@ -638,7 +648,7 @@
 - `export function getTileIndexFromWorldPoint(x: number, z: number): number | null` (L219) — Map a world-space (x, z) board hit point to its tileIndex (0-39), or null if outside the track.
 
 ## `packages/scene-3d/src/board/BoardMesh.tsx` *(internal to `packages/scene-3d`)*
-- `export function BoardMesh({ gameState, language, selectedTileIndex, highlightedTileIndices, dangerTileIndices, opportunityTileIndices, onSelectTile, }: BoardMeshProps)` (L223) — 3D Monopoly board base, walnut wood frame, emerald baize tabletop, and interactive merged tiles.
+- `export function BoardMesh({ gameState, language, selectedTileIndex, highlightedTileIndices, dangerTileIndices, opportunityTileIndices, onSelectTile, }: BoardMeshProps)` (L75) — 3D Monopoly board base, walnut wood frame, emerald baize tabletop, and interactive merged tiles.
 
 ## `packages/scene-3d/src/board/CameraRig.tsx` *(public: `@bil/scene-3d`)*
 - `export type CameraPreset = 'overview' | 'isometric' | 'topDown'` (L9) — Named tabletop camera angle preset identifier.
@@ -648,7 +658,7 @@
 - `export function CameraRig({ cameraOverride, autoFollowCamera = true, attractMode = false, }: { cameraOverride: CameraTargetSpec | null; autoFollowCamera?: boolean; attractMode?: boolean; })` (L94) — OrbitControls camera controller supporting presets, active-hop auto-follow, and attract-mode orbit.
 
 ## `packages/scene-3d/src/board/CenterDiorama.tsx` *(internal to `packages/scene-3d`)*
-- `export function CenterDiorama({ mapId, enableDecorProps }: CenterDioramaProps)` (L627) — Central board courtyard diorama with procedural stone/marble base, GLSL water, parlor lamps, and brass banker tray.
+- `export function CenterDiorama({ mapId, enableDecorProps }: CenterDioramaProps)` (L170) — Central board courtyard diorama with procedural stone/marble base, GLSL water, parlor lamps, and brass banker tray.
 
 ## `packages/scene-3d/src/board/DiceRig.tsx` *(internal to `packages/scene-3d`)*
 - `export function DiceRig({ canRoll = false, onRollDice, }: { canRoll?: boolean; onRollDice?: () => void; })` (L15) — Interactive pair of beveled ivory 3D dice with recessed pips and damped bounce roll animation.
@@ -720,23 +730,17 @@
 - `export interface BauCuaStage3DProps` (L37) — Props for the festive 3D Bầu Cua Tôm Cá parlor stage with ceramic plate, shaker bowl, mascot dice, chip stacks, and VFX.
 - `export function BauCuaStage3D({ quality, phase, dice, betsByMascot, winningMascots = [], labels, canBet = true, shakeNonce = 0, paused = false, onSelectMascot, onRequestShake, statsGetterRef, }: BauCuaStage3DProps)` (L300) — Festive 3D Bầu Cua Tôm Cá parlor stage with ceramic plate, drag-to-peek lacquered bowl, 3 mascot dice, chip stacks, and coin VFX.
 
-## `packages/scene-3d/src/tabletop/Card3D.tsx` *(public: `@bil/scene-3d/tabletop`)*
-- `export interface CardInstancePose` (L15) — Single posed playing card instance referencing a face key inside a CardAtlasBundle.
-- `export interface CardFlightItem` (L24) — Mutable in-flight card animation entry sampled each frame by AnimatedCardFlights3D.
-- `export interface CardDimensionsProps` (L38) — Shared sizing overrides for instanced 3D card renderers.
-- `export interface InstancedCardDeck3DProps extends CardDimensionsProps` (L45) — Props for the single-draw-call beveled card deck stack.
-- `export interface OpponentCardFanSpec` (L58) — One opponent's face-down fanned hand poses.
-- `export interface InstancedOpponentFans3DProps extends CardDimensionsProps` (L68) — Props for rendering all opponent face-down card fans in one instanced draw call.
-- `export interface InstancedCardBatch3DProps extends CardDimensionsProps` (L76) — Props for rendering posed face-up or mid-flip cards in one instanced draw call.
-- `export interface AnimatedCardFlights3DProps extends CardDimensionsProps` (L84) — Props for rendering flying card deal/play arcs in one instanced draw call without React state churn.
-- `export function createSingleAtlasCardGeometry(width = DEFAULT_CARD_WIDTH, thickness = DEFAULT_CARD_THICKNESS, height = DEFAULT_CARD_HEIGHT, radius = DEFAULT_CARD_RADIUS): THREE.BufferGeometry` (L116) — Create a beveled card BufferGeometry with +Y front upright from south, -Y back mirrored, and groups cleared.
-- `export function createInstancedCardAtlasMaterial(atlas: CardAtlasBundle, backTheme: CardBackTheme): THREE.MeshStandardMaterial` (L130) — Create a single PBR MeshStandardMaterial remapping front (+Y), back (-Y), and edge UVs via vertex hook.
-- `export function InstancedCardDeck3D(p: InstancedCardDeck3DProps)` (L214) — Single-draw-call beveled card deck stack scaling visually with remaining card count (atlas is caller-owned).
-- `export function InstancedOpponentFans3D(p: InstancedOpponentFans3DProps)` (L292) — Single-draw-call renderer for all opponent face-down card fans on the tabletop (atlas is caller-owned).
-- `export function InstancedCardBatch3D(p: InstancedCardBatch3DProps)` (L315) — Single-draw-call renderer for posed face-up or mid-flip cards (atlas is caller-owned).
-- `export function AnimatedCardFlights3D(p: AnimatedCardFlights3DProps)` (L391) — Single-draw-call animated card flight layer driven inside useFrame with zero React setState (atlas is caller-owned).
+## `packages/scene-3d/src/tabletop/Card3D.tsx` *(internal to `packages/scene-3d`)*
+- `export interface InstancedCardDeck3DProps extends CardDimensionsProps` (L28) — Props for the single-draw-call beveled card deck stack.
+- `export interface InstancedOpponentFans3DProps extends CardDimensionsProps` (L41) — Props for rendering all opponent face-down card fans in one instanced draw call.
+- `export interface InstancedCardBatch3DProps extends CardDimensionsProps` (L49) — Props for rendering posed face-up or mid-flip cards in one instanced draw call.
+- `export interface AnimatedCardFlights3DProps extends CardDimensionsProps` (L57) — Props for rendering flying card deal/play arcs in one instanced draw call without React state churn.
+- `export function InstancedCardDeck3D(p: InstancedCardDeck3DProps)` (L88) — Single-draw-call beveled card deck stack scaling visually with remaining card count (atlas is caller-owned).
+- `export function InstancedOpponentFans3D(p: InstancedOpponentFans3DProps)` (L147) — Single-draw-call renderer for all opponent face-down card fans on the tabletop (atlas is caller-owned).
+- `export function InstancedCardBatch3D(p: InstancedCardBatch3DProps)` (L170) — Single-draw-call renderer for posed face-up or mid-flip cards (atlas is caller-owned).
+- `export function AnimatedCardFlights3D(p: AnimatedCardFlights3DProps)` (L200) — Single-draw-call animated card flight layer driven inside useFrame with zero React setState (atlas is caller-owned).
 
-## `packages/scene-3d/src/tabletop/cardMotion.ts` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/cardMotion.ts` *(internal to `packages/scene-3d`)*
 - `export const CARD_WIDTH = 0.72` (L4) — Canonical playing card width in tabletop world units.
 - `export const CARD_HEIGHT = 1.0` (L6) — Canonical playing card height (length) in tabletop world units.
 - `export const CARD_THICKNESS = 0.016` (L8) — Canonical playing card thickness in tabletop world units.
@@ -763,17 +767,17 @@
 - `export function createStandardCardAtlas(): CardAtlasBundle` (L320) — Create a 13×5 procedural standard 52-card atlas texture with classic and Tết backs plus edge swatch.
 - `export function createUnoCardAtlas(): CardAtlasBundle` (L411) — Create a 10×6 procedural UNO card atlas texture (52 colored, wild, wild4, dark back, edge swatch).
 
-## `packages/scene-3d/src/tabletop/ChipStack3D.tsx` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/ChipStack3D.tsx` *(internal to `packages/scene-3d`)*
 - `export interface ChipStackEntry` (L6) — Single zone entry describing a chip stack's world position, value, and optional color palette.
 - `export interface ChipStack3DProps` (L15) — Props for the single-draw-call instanced poker/Tết chip stack renderer.
 - `export function ChipStack3D({ stacks, surfaceY = 0.03, chipRadius = 0.16, chipHeight = 0.042, maxChipsPerStack = 14, maxTotalChips = 96, }: ChipStack3DProps)` (L78) — Renders tactile beveled betting chip stacks across multiple tabletop zones in a single InstancedMesh draw call.
 
-## `packages/scene-3d/src/tabletop/Dice3D.tsx` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/Dice3D.tsx` *(internal to `packages/scene-3d`)*
 - `export interface Dice3DMotionSnapshot` (L13) — Motion snapshot read every frame by Dice3D without triggering React re-renders.
 - `export interface Dice3DProps` (L21) — Props for the reusable N-dice 3D renderer with shared contact shadows and pairwise separation.
 - `export function Dice3D({ count, dieSize = 0.4, restPositions, restYaws, material, geometry, surfaceY, maxBounceHeight = 0.85, swayAmplitude, rollSlideZ = -0.95, getMotion, getIdleLiftY, canInteract = false, onClickDie, shadowEnabled = true, }: Dice3DProps)` (L83) — Renders 1..N beveled 3D dice driven by damped multi-bounce physics, pairwise separation, and a single instanced shadow pass.
 
-## `packages/scene-3d/src/tabletop/diceMotion.ts` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/diceMotion.ts` *(internal to `packages/scene-3d`)*
 - `export const DIE_ATLAS_FACE_ORDER: readonly number[]` (L4) — BoxGeometry UV atlas face order mapped to 3x2 grid indices (`+X, -X, +Y, -Y, +Z, -Z`).
 - `export const DIE_FACE_ROTATIONS: Record<number, readonly [number, number, number]>` (L7) — Target Euler rotations (radians, Euler order `'YXZ'`) placing die face 1..6 facing upward on `+Y`.
 - `export interface DicePoseInput` (L17) — Input parameters for computing a single die's deterministic roll or rest pose.
@@ -781,22 +785,22 @@
 - `export function computeDiePose(input: DicePoseInput): DiceRollPose` (L129) — Computes a deterministic damped multi-bounce pose (`'YXZ'` Euler order) and contact shadow for a single 3D die.
 - `export function separateDicePositions(positions: readonly (readonly [number, number, number])[], minDist: number, iterations = 4): [number, number, number][]` (L165) — Deterministically separates overlapping dice positions on the XZ plane so cubes never clip.
 
-## `packages/scene-3d/src/tabletop/diceTextures.ts` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/diceTextures.ts` *(internal to `packages/scene-3d`)*
 - `export interface DiceMaterialBundle` (L7) — Owned bundle containing a 3x2 dice atlas material, its backing textures, and explicit GPU disposer.
 - `export type DiceFaceDrawer = ( aCtx: CanvasRenderingContext2D, bCtx: CanvasRenderingContext2D, value: numb...` (L14) — Callback drawing one face cell (value 1..6) onto albedo and bump 2D canvas contexts.
 - `export function createAtlasBeveledDieGeometry(size = 0.4, radius = 0.068, segments = 4): THREE.BufferGeometry` (L117) — Creates a smoothly beveled cube geometry whose 6 face groups map cleanly onto a 3x2 UV atlas.
 - `export function createDiceAtlasMaterialFromDrawer(drawFace: DiceFaceDrawer, options?: { cellSize?: number; bumpScale?: number; roughness?: number; metalness?: number; anisotropy?: number; }): DiceMaterialBundle` (L154) — Builds a component-owned 3x2 dice atlas MeshStandardMaterial from a custom face drawer callback.
 - `export function createPipDiceAtlasMaterial(options?: { cellSize?: number; roughness?: number; metalness?: number; }): DiceMaterialBundle` (L216) — Creates the classic ivory recessed-pip 3x2 dice atlas material (crimson 1 & 4, dark slate 2/3/5/6).
 
-## `packages/scene-3d/src/tabletop/DirectionRing3D.tsx` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/DirectionRing3D.tsx` *(internal to `packages/scene-3d`)*
 - `export interface DirectionRing3DProps` (L6) — Props for the additive rotating directional chevron ring and optional active-seat indicator bead.
 - `export function DirectionRing3D({ radius, color, direction = 1, activeSeatAngleRad = null, surfaceY = 0.028, pulseIntensity = 1.0, speed = 0.85, }: DirectionRing3DProps)` (L78) — Renders a rotating additive chevron ring indicating turn direction plus an optional active-seat pointer bead.
 
-## `packages/scene-3d/src/tabletop/glowShaders.ts` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/glowShaders.ts` *(internal to `packages/scene-3d`)*
 - `export function createTileGlowMaterial(color: string, intensity = 1.0): THREE.ShaderMaterial` (L65) — Creates a soft-glowing perimeter highlight ShaderMaterial for selected or hovered tabletop tiles/zones.
 - `export function createMonopolyGlowMaterial(color = '#f59e0b'): THREE.ShaderMaterial` (L82) — Creates an instanced shimmering golden border ShaderMaterial for highlighted tabletop zones or Monopoly street groups.
 
-## `packages/scene-3d/src/tabletop/loToMotion.ts` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/loToMotion.ts` *(internal to `packages/scene-3d`)*
 - `export const LO_TO_INNER_BALL_RADIUS = 0.145` (L4) — Base sphere radius for balls tumbling inside the Lô Tô rotary drum.
 - `export const LO_TO_DRUM_RADIUS = 1.05` (L7) — Radius of the rotating cylindrical Lô Tô brass wire drum cage.
 - `export const LO_TO_DRUM_LENGTH = 1.38` (L10) — Width of the rotating cylindrical Lô Tô brass wire drum cage.
@@ -814,11 +818,11 @@
 - `export interface LoToStage3DProps` (L29) — Props for the festive 3D Lô Tô Hội Xuân rotary drum, reveal ball, and called-ball rail stage.
 - `export function LoToStage3D(props: LoToStage3DProps)` (L210) — Festive Tết 3D Lô Tô stage featuring a rotating brass drum cage, hero reveal ball, and called-ball rail.
 
-## `packages/scene-3d/src/tabletop/loToTextures.ts` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/loToTextures.ts` *(internal to `packages/scene-3d`)*
 - `export interface LoToBallTextureBundle` (L6) — Owned CanvasTexture bundle for a glossy numbered Lô Tô sphere.
 - `export function createLoToBallTexture(ballNumber: number, width = 512, height = 256): LoToBallTextureBundle` (L40) — Generate an equirectangular glossy numbered Lô Tô ball texture readable on both sides.
 
-## `packages/scene-3d/src/tabletop/ResponsiveTableCameraRig.tsx` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/ResponsiveTableCameraRig.tsx` *(internal to `packages/scene-3d`)*
 - `export interface TableCameraShakeState` (L6) — Mutable decaying camera micro-shake state updated inside `useFrame` without React re-renders.
 - `export interface ResponsiveTableFraming` (L13) — Computed camera position, look-at target, and maximum orbit distance for a viewport size.
 - `export interface ResponsiveTableFramingInput` (L20) — Input camera geometry and viewport dimensions for `computeResponsiveTableFraming`.
@@ -830,23 +834,23 @@
 - `export function writePoseInstanceMatrix(mesh: THREE.InstancedMesh, slot: number, position: readonly [number, number, number], rotation: readonly [number, number, number], scale: number, dummy: THREE.Object3D): void` (L4) — Applies a position, Euler rotation, and uniform scale pose to an InstancedMesh slot.
 - `export function advanceTimedList<T extends { age: number; duration: number }>(list: T[], deltaSec: number): boolean` (L20) — Advances timed animation entries in place, removing expired items, and returns true if any remain active.
 
-## `packages/scene-3d/src/tabletop/tabletopLighting.tsx` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/tabletopLighting.tsx` *(internal to `packages/scene-3d`)*
 - `export type TabletopThemeId = 'vietnam' | 'international' | 'crimson' | 'emerald' | 'midnight' | 'amber'` (L6) — Lighting and atmosphere theme identifier for shared 3D tabletop stages.
 - `export interface TabletopLightingPalette` (L19) — Palette configuration driving studio environment reflections, fog, sky, key, rim, and pool lights.
 - `export const TABLETOP_LIGHTING_PALETTES: Record<TabletopThemeId, TabletopLightingPalette>` (L34) — Canonical lighting palettes per TabletopThemeId (vietnam and international match Monopoly snapshots exactly).
 - `export function TabletopLightingRig({ shadows, shadowMapSize, theme, enableIbl, enableAtmosphere, shadowExtent = 8.5, }: { shadows: boolean; shadowMapSize: number; theme: TabletopThemeId; enableIbl: boolean; enableAtmosphere: boolean; shadowExtent?: number; })` (L221) — Shared studio lighting rig with theme-tuned PMREM IBL, fog, directional key/rim lights, and optional pool spotlight.
 
-## `packages/scene-3d/src/tabletop/TabletopStage.tsx` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/TabletopStage.tsx` *(internal to `packages/scene-3d`)*
 - `export interface TabletopCameraSpec` (L15) — Explicit initial camera specification for a TabletopStage viewport.
 - `export interface TabletopPerfStats` (L23) — Snapshot of WebGL renderer draw-call, triangle, geometry, and texture counts.
 - `export interface TabletopStageProps` (L31) — Props for the reusable demand-driven R3F tabletop Canvas wrapper.
 - `export function TabletopStage({ quality, camera, children, paused = false, attractMode = false, toneMappingExposure = 0.96, hasActiveMotion, onTick, invalidateDeps, statsGetterRef, requestRenderRef, vignetteBackground = DEFAULT_VIGNETTE, touchAction = 'none', }: TabletopStageProps)` (L238) — Reusable demand-driven R3F Canvas shell with adaptive DPR, shadow budget, and WebGL context-lost recovery.
 
-## `packages/scene-3d/src/tabletop/TabletopSurface.tsx` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/TabletopSurface.tsx` *(internal to `packages/scene-3d`)*
 - `export interface TabletopSurfaceProps` (L12) — Props for the beveled walnut-framed PBR baize tabletop surface.
 - `export function TabletopSurface({ width, depth, surfaceY = 0, feltColor = '#0f2b20', frameWidth = 0.48, frameHeight = 0.24, brassTrim = false, }: TabletopSurfaceProps)` (L23) — Beveled dark walnut frame with PBR felt tabletop mat, soft contact AO shadow, and optional brass corner trims.
 
-## `packages/scene-3d/src/tabletop/TabletopVfx.tsx` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/TabletopVfx.tsx` *(internal to `packages/scene-3d`)*
 - `export interface TabletopCoinArcSpec` (L13) — Active parabolic coin arc between two world-space anchors.
 - `export interface TabletopBurstRingSpec` (L23) — Active expanding burst ring at a world-space anchor.
 - `export interface TabletopConfettiSpec` (L31) — Active ballistic confetti burst originating from a world-space anchor.
@@ -854,7 +858,7 @@
 - `export interface TabletopVfxProps` (L47) — Props for the reusable instanced tabletop VFX renderer.
 - `export function TabletopVfx({ enabled, surfaceY = 0, maxCoins = MAX_VFX_DEFAULT_COINS, maxConfetti = 96, getVfxState, }: TabletopVfxProps)` (L150) — Reusable instanced gold coin arcs, burst rings, and celebration confetti VFX layer for 3D tabletop games.
 
-## `packages/scene-3d/src/tabletop/tabletopVfxMath.ts` *(public: `@bil/scene-3d/tabletop`)*
+## `packages/scene-3d/src/tabletop/tabletopVfxMath.ts` *(internal to `packages/scene-3d`)*
 - `export const TABLETOP_CONFETTI_PALETTE = [ '#facc15', '#ef4444', '#3b82f6', '#22c55e', '#ec4899', ] as const` (L4) — Canonical celebration confetti color palette shared by tabletop VFX layers.
 - `export interface BurstRingTransform` (L13) — Computed transform and opacity for an expanding tabletop burst ring.
 - `export interface CoinArcInstancePose` (L20) — Computed transform for a single coin travelling along a staggered parabolic arc.
@@ -870,16 +874,16 @@
 - `export function TienLenStage3D({ quality, seats, trickCards, trickOwnerId, playNonce = 0, bombCutNonce = 0, wonNonce = 0, paused = false, statsGetterRef, }: TienLenStage3DProps)` (L331) — 3D Tiến Lên tabletop stage featuring emerald baize felt, turn ring, opponent hand fans, trick arc, slam flights, and bomb-cut VFX.
 
 ## `packages/scene-3d/src/tabletop/UnoStage3D.tsx` *(public: `@bil/scene-3d/tabletop`)*
-- `export interface UnoStageCardRef` (L45) — Minimal UNO card reference rendered onto the 3D discard pile and flight animations.
-- `export interface UnoStageSeat` (L52) — Seat summary describing each player positioned around the 3D UNO table.
-- `export interface UnoStage3DProps` (L62) — Props for the 3D UNO tabletop stage with direction ring, instanced piles, opponent fans, card flights, and VFX.
-- `export function UnoStage3D(props: UnoStage3DProps)` (L342) — 3D UNO tabletop stage with amber parlor lighting, direction ring, instanced piles, opponent fans, card flights, and VFX.
+- `export interface UnoStageCardRef` (L20) — Minimal UNO card reference rendered onto the 3D discard pile and flight animations.
+- `export interface UnoStageSeat` (L27) — Seat summary describing each player positioned around the 3D UNO table.
+- `export interface UnoStage3DProps` (L58) — Props for the 3D UNO tabletop stage with direction ring, instanced piles, opponent fans, card flights, and VFX.
+- `export function UnoStage3D(props: UnoStage3DProps)` (L232) — 3D UNO tabletop stage with amber parlor lighting, direction ring, instanced piles, opponent fans, card flights, and VFX.
 
 ## `packages/scene-3d/src/tabletop/XiDachStage3D.tsx` *(public: `@bil/scene-3d/tabletop`)*
-- `export interface XiDachStageCardRef` (L52) — Reference to a standard playing card rendered in a Xì Dách seat hand.
-- `export interface XiDachStageSeat` (L59) — Single dealer or bettor seat state consumed by the 3D Xì Dách stage.
-- `export interface XiDachStage3DProps` (L71) — Props for the festive 3D Xì Dách (Vietnamese Blackjack) card table stage.
-- `export function XiDachStage3D(p: XiDachStage3DProps)` (L395) — Festive 3D Xì Dách card table with dealer shoe, arc-seated fanned hands, chip stacks, flip reveal wave, and settlement coin VFX.
+- `export interface XiDachStageCardRef` (L27) — Reference to a standard playing card rendered in a Xì Dách seat hand.
+- `export interface XiDachStageSeat` (L34) — Single dealer or bettor seat state consumed by the 3D Xì Dách stage.
+- `export interface XiDachStage3DProps` (L64) — Props for the festive 3D Xì Dách (Vietnamese Blackjack) card table stage.
+- `export function XiDachStage3D(p: XiDachStage3DProps)` (L163) — Festive 3D Xì Dách card table with dealer shoe, arc-seated fanned hands, chip stacks, flip reveal wave, and settlement coin VFX.
 
 ## `packages/shared/src/contracts.ts` *(public: `@bil/shared`)*
 - `export type QualityTier = 'low' | 'medium' | 'high'` (L2) — Rendering quality tier shared across 3D scene presets, UI selectors, and web store.
@@ -947,13 +951,13 @@
 - `export function HudOverlay(props: HudOverlayProps)` (L90) — In-game HUD overlay wiring top bar, player plaques, action console, event ticker, and game modals.
 
 ## `packages/ui/src/components/LobbyScreen.tsx` *(public: `@bil/ui`)*
-- `export function LobbyScreen({ language, quality, hasSavedGame, initialMapId, online, onPreviewMapChange, onUiSound, onChangeLanguage, onChangeQuality, onStartGame, onResumeGame, onOpenSaveLoad, onBackToPortal, }: LobbyScreenProps)` (L407) — Pre-game live 3D title & match setup overlay floating over the orbiting Monopoly board.
+- `export function LobbyScreen({ language, quality, hasSavedGame, initialMapId, online, onPreviewMapChange, onUiSound, onChangeLanguage, onChangeQuality, onStartGame, onResumeGame, onOpenSaveLoad, onBackToPortal, }: LobbyScreenProps)` (L44) — Pre-game live 3D title & match setup overlay floating over the orbiting Monopoly board.
 
 ## `packages/ui/src/components/ModalDialog.tsx` *(public: `@bil/ui`)*
 - `export function ModalDialog({ open, title, onClose, dismissible = true, maxWidthClass = 'max-w-lg', children, }: ModalDialogProps)` (L19) — Native <dialog> modal following Modern Web Guidance:
 
 ## `packages/ui/src/components/OnlineLobbyPanel.tsx` *(public: `@bil/ui`)*
-- `export function OnlineLobbyPanel({ language, online, onClickSound, }: { language: Language; online: OnlineLobbyProps; onClickSound?: () => void; })` (L447) — Pre-game online multiplayer panel for creating, joining, and configuring live rooms.
+- `export function OnlineLobbyPanel({ language, online, onClickSound, }: { language: Language; online: OnlineLobbyProps; onClickSound?: () => void; })` (L205) — Pre-game online multiplayer panel for creating, joining, and configuring live rooms.
 
 ## `packages/ui/src/components/PlayerPortfolioModal.tsx` *(public: `@bil/ui`)*
 - `export function PlayerPortfolioModal({ open, gameState, language, playerId, actingPlayerId, canProposeTrade, onQuickTradePlayer, onQuickTradeTile, onSelectTile, onClose, }: PlayerPortfolioModalProps)` (L76) — Player asset portfolio modal showing net worth, grouped properties, rent earned, and quick-trade triggers.
@@ -980,7 +984,7 @@
 - `export function TileInspectorCard({ gameState, language, tileIndex, actingPlayerId, canProposeTrade, onQuickTradeTile, onDispatch, onClose, }: TileInspectorCardProps)` (L80) — Floating tabletop Title Deed inspector displaying rent schedules, ownership stats, and property actions.
 
 ## `packages/ui/src/components/TradeModal.tsx` *(internal to `packages/ui`)*
-- `export function TradeModal({ open, gameState, language, proposerId, localPlayerId, prefill, lastRejectedPrefill, suppressIncoming = false, onCounterOffer, onDispatch, onClose, }: TradeModalProps)` (L512) — Two-sided tabletop Deal Desk modal for proposing and responding to player trades.
+- `export function TradeModal({ open, gameState, language, proposerId, localPlayerId, prefill, lastRejectedPrefill, suppressIncoming = false, onCounterOffer, onDispatch, onClose, }: TradeModalProps)` (L245) — Two-sided tabletop Deal Desk modal for proposing and responding to player trades.
 
 ## `packages/ui/src/i18n/translations.ts` *(public: `@bil/ui`)*
 - `export const UI_COPY = { vi: { appTitle: 'Cờ Tỉ Phú 3D', appSubtitle: 'Phiên bản Bàn Cờ Mô Hình Thu...` (L4) — Bilingual (vi/en) UI dictionary; add all user-facing strings here instead of inline ternaries.

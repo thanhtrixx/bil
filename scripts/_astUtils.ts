@@ -3,22 +3,85 @@ import path from 'node:path';
 import process from 'node:process';
 import ts from 'typescript';
 
-/** Public package entry points used for catalog tagging and coverage verification. */
-export const PACKAGE_ENTRY_POINTS: readonly { pkgName: string; entryFile: string }[] = [
-  { pkgName: '@bil/shared', entryFile: 'packages/shared/src/index.ts' },
-  { pkgName: '@bil/game-core', entryFile: 'packages/game-core/src/index.ts' },
-  { pkgName: '@bil/game-uno', entryFile: 'packages/game-uno/src/index.ts' },
-  { pkgName: '@bil/game-bau-cua', entryFile: 'packages/game-bau-cua/src/index.ts' },
-  { pkgName: '@bil/game-lo-to', entryFile: 'packages/game-lo-to/src/index.ts' },
-  { pkgName: '@bil/game-tien-len', entryFile: 'packages/game-tien-len/src/index.ts' },
-  { pkgName: '@bil/game-xi-dach', entryFile: 'packages/game-xi-dach/src/index.ts' },
-  { pkgName: '@bil/engine', entryFile: 'packages/engine/src/index.ts' },
-  { pkgName: '@bil/audio', entryFile: 'packages/audio/src/index.ts' },
-  { pkgName: '@bil/scene-3d', entryFile: 'packages/scene-3d/src/index.ts' },
-  { pkgName: '@bil/scene-3d/tabletop', entryFile: 'packages/scene-3d/src/tabletop/index.ts' },
-  { pkgName: '@bil/ui', entryFile: 'packages/ui/src/index.ts' },
-  { pkgName: '@bil/ui/primitives', entryFile: 'packages/ui/src/primitives/index.ts' },
+/** Public package entry point metadata used for catalog tagging and coverage verification. */
+export interface PackageEntryPoint {
+  pkgName: string;
+  entryFile: string;
+}
+
+type ExportTarget = string | { import?: string; default?: string; types?: string };
+interface RawPackageJson {
+  name?: string;
+  exports?: string | Record<string, ExportTarget>;
+}
+
+const ENTRY_ORDER: readonly string[] = [
+  '@bil/shared',
+  '@bil/game-core',
+  '@bil/game-uno',
+  '@bil/game-bau-cua',
+  '@bil/game-lo-to',
+  '@bil/game-tien-len',
+  '@bil/game-xi-dach',
+  '@bil/engine',
+  '@bil/audio',
+  '@bil/scene-3d',
+  '@bil/scene-3d/tabletop',
+  '@bil/ui',
+  '@bil/ui/primitives',
 ];
+
+/** Return sorted relative POSIX paths for existing workspace directories under packages/ and apps/. */
+export function collectWorkspaceDirs(): string[] {
+  const dirs: string[] = [];
+  for (const parent of ['packages', 'apps']) {
+    const absParent = path.resolve(process.cwd(), parent);
+    if (!fs.existsSync(absParent)) continue;
+    const children = fs
+      .readdirSync(absParent, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => `${parent}/${e.name}`)
+      .sort((a, b) => a.localeCompare(b));
+    dirs.push(...children);
+  }
+  return dirs;
+}
+
+function resolveExportTarget(target: ExportTarget): string | null {
+  if (typeof target === 'string') return target;
+  return target.import ?? target.default ?? target.types ?? null;
+}
+
+function readPackageEntryPoints(dir: string): PackageEntryPoint[] {
+  const pkgPath = path.resolve(process.cwd(), dir, 'package.json');
+  if (!fs.existsSync(pkgPath)) return [];
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as RawPackageJson;
+  if (!pkg.name || !pkg.exports) return [];
+  const rawExports = typeof pkg.exports === 'string' ? { '.': pkg.exports } : pkg.exports;
+  const out: PackageEntryPoint[] = [];
+  for (const [subpath, target] of Object.entries(rawExports)) {
+    const rel = resolveExportTarget(target);
+    if (!rel) continue;
+    const pkgName = subpath === '.' ? pkg.name : `${pkg.name}/${subpath.replace(/^\.\//, '')}`;
+    out.push({ pkgName, entryFile: path.posix.join(dir, rel.replace(/^\.\//, '')) });
+  }
+  return out;
+}
+
+function compareEntryPoints(a: PackageEntryPoint, b: PackageEntryPoint): number {
+  const idxA = ENTRY_ORDER.indexOf(a.pkgName);
+  const idxB = ENTRY_ORDER.indexOf(b.pkgName);
+  if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+  if (idxA !== -1) return -1;
+  if (idxB !== -1) return 1;
+  return a.pkgName.localeCompare(b.pkgName);
+}
+
+/** Public package entry points derived dynamically from workspace package.json exports. */
+export const PACKAGE_ENTRY_POINTS: readonly PackageEntryPoint[] = collectWorkspaceDirs()
+  .filter((dir) => dir.startsWith('packages/'))
+  .flatMap(readPackageEntryPoints)
+  .sort(compareEntryPoints);
 
 type SfCache = Map<string, ts.SourceFile>;
 type SkipDirFn = (dirName: string) => boolean;

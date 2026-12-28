@@ -1,3 +1,35 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function collectAllowedPackageEntries() {
+  const packagesDir = path.join(__dirname, 'packages');
+  const entries = [];
+  for (const dirent of fs.readdirSync(packagesDir, { withFileTypes: true })) {
+    if (!dirent.isDirectory()) continue;
+    const pkgPath = path.join(packagesDir, dirent.name, 'package.json');
+    if (!fs.existsSync(pkgPath)) continue;
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    if (!pkg.exports) continue;
+    const rawExports = typeof pkg.exports === 'string' ? { '.': pkg.exports } : pkg.exports;
+    for (const target of Object.values(rawExports)) {
+      const rel =
+        typeof target === 'string' ? target : target?.import || target?.default || target?.types;
+      if (!rel) continue;
+      entries.push(path.posix.join(dirent.name, rel.replace(/^\.\//, '')));
+    }
+  }
+  if (entries.length === 0) {
+    throw new Error('Failed to collect any package entry points from packages/*/package.json');
+  }
+  return entries.sort();
+}
+
+const ALLOWED_ENTRY_PATHS = collectAllowedPackageEntries();
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
@@ -27,7 +59,7 @@ module.exports = {
       severity: 'error',
       from: { path: '^(packages|apps)/([^/]+)/src/' },
       to: {
-        path: '^packages/[^/]+/src/(?!index\\.ts$|primitives/index\\.ts$|tabletop/index\\.ts$)',
+        path: `^packages/(?!(?:${ALLOWED_ENTRY_PATHS.map(escapeRegex).join('|')})$)[^/]+/src/`,
         pathNot: '^$1/$2/src/',
       },
     },

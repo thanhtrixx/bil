@@ -6,7 +6,8 @@
   "imports": {
     "#ast-utils": "./scripts/_astUtils.ts",
     "#doc-drift": "./scripts/_docDriftGuard.ts",
-    "#health-guards": "./scripts/_healthGuards.ts"
+    "#health-guards": "./scripts/_healthGuards.ts",
+    "#quality-guards": "./scripts/_qualityGuards.ts"
   },
   "packageManager": "pnpm@10.0.0",
   "scripts": {

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import ts from 'typescript';
-import { collectFiles, parseTsFile, toPosixRel, walkAst } from '#ast-utils';
+import { collectFiles, collectWorkspaceDirs, parseTsFile, toPosixRel, walkAst } from '#ast-utils';
 
 const TS_AND_TSX = new Set(['.ts', '.tsx']);
 
@@ -197,6 +197,71 @@ function checkScenarioListDrift(agentsText: string): string[] {
   return errors;
 }
 
+function expandTestScripts(
+  scriptName: string,
+  scripts: Record<string, string>,
+  seen: Set<string>,
+  out: Set<string>,
+  missing: string[],
+): void {
+  if (seen.has(scriptName)) return;
+  seen.add(scriptName);
+  const cmd = scripts[scriptName];
+  if (!cmd) {
+    missing.push(scriptName);
+    return;
+  }
+  for (const m of cmd.matchAll(/pnpm run (test:[a-zA-Z0-9:_-]+)/g)) {
+    const sub = m[1]!;
+    out.add(sub);
+    expandTestScripts(sub, scripts, seen, out, missing);
+  }
+}
+
+function checkTestUnitScripts(agentsText: string, scripts: Record<string, string>): string[] {
+  if (!scripts['test:unit']) return [];
+  const subScripts = new Set<string>();
+  const missing: string[] = [];
+  expandTestScripts('test:unit', scripts, new Set(), subScripts, missing);
+  const errors: string[] = [];
+  for (const name of missing) {
+    errors.push(`[doc-drift] package.json test:unit references missing script "${name}"`);
+  }
+  for (const name of subScripts) {
+    if (scripts[name] && !agentsText.includes(`\`${name}\``)) {
+      errors.push(`[doc-drift] AGENTS.md Verification Gate is missing \`${name}\` from test:unit`);
+    }
+  }
+  return errors;
+}
+
+function countTestedWorkspaces(): number {
+  let count = 0;
+  for (const dir of collectWorkspaceDirs()) {
+    const pkgPath = path.resolve(process.cwd(), dir, 'package.json');
+    if (!fs.existsSync(pkgPath)) continue;
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as {
+      scripts?: Record<string, string>;
+    };
+    if (pkg.scripts?.test) count += 1;
+  }
+  return count;
+}
+
+function checkWorkspaceCountDrift(agentsText: string): string[] {
+  const actual = countTestedWorkspaces();
+  const errors: string[] = [];
+  for (const m of agentsText.matchAll(/\ball (\d+) workspaces\b/g)) {
+    const documented = Number(m[1]);
+    if (documented !== actual) {
+      errors.push(
+        `[doc-drift] AGENTS.md says "all ${documented} workspaces" but ${actual} workspaces define scripts.test`,
+      );
+    }
+  }
+  return errors;
+}
+
 /** Verify AGENTS.md and docs/*.md against AST symbols, workspace paths, package.json scripts, and DebugScenarioId. */
 export function checkDocDrift(workspaceRoots: readonly string[]): string[] {
   const pkgJson = JSON.parse(
@@ -218,7 +283,13 @@ export function checkDocDrift(workspaceRoots: readonly string[]): string[] {
       ...checkDocScripts(docRel, text, scripts),
       ...checkDocBacktickSymbols(docRel, text, known),
     );
-    if (docRel === 'AGENTS.md') errors.push(...checkScenarioListDrift(text));
+    if (docRel === 'AGENTS.md') {
+      errors.push(
+        ...checkScenarioListDrift(text),
+        ...checkTestUnitScripts(text, scripts),
+        ...checkWorkspaceCountDrift(text),
+      );
+    }
   }
   return errors;
 }
