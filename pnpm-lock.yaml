@@ -66,11 +66,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@fontsource/baloo-2':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.0
       '@fontsource/be-vietnam-pro':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -649,11 +649,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource/baloo-2@5.3.1':
-    resolution: {integrity: sha512-2rhPp7Ael9UFdXDTN5jTXfc4EiLUSzR6XsTBlE4o5n500mzcgb+BOVN9O7w7cx4I9mPg3+K3eVYbCEJJoQZRLA==}
+  '@fontsource/baloo-2@6.0.0':
+    resolution: {integrity: sha512-BsisErqBi4Ah0mVmNY7tbhATLhdz9L2TLUJWfJfOyIHqMrD7vQAV+2gMRXnuqF3lxNbA0/ntRjH2XFXu8BNrsg==}
 
-  '@fontsource/be-vietnam-pro@5.3.1':
-    resolution: {integrity: sha512-IRgg84p2LEwImHh9JfPUdBPouFkanusHC5ADv9wabs3jhjwkOmCQuihK1SIksvgTcuP31fttcKV6ghbICE5uvw==}
+  '@fontsource/be-vietnam-pro@6.0.0':
+    resolution: {integrity: sha512-xPZyp1JShiYr+xbwc+L4aE0zr9k4WHPClP9FEknza/0vXQeziR0+Wi3COlNDKV8hqfHjMGFhGqUYvVhlDD7rjA==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2571,9 +2571,9 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@fontsource/baloo-2@5.3.1': {}
+  '@fontsource/baloo-2@6.0.0': {}
 
-  '@fontsource/be-vietnam-pro@5.3.1': {}
+  '@fontsource/be-vietnam-pro@6.0.0': {}
 
   '@img/colour@1.1.0': {}
 
