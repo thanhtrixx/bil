@@ -1,0 +1,38 @@
+name: Bug Report
+description: Report a reproducible bug or regression in BIL
+labels: [bug]
+body:
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Affected Area
+      options:
+        - Monopoly (engine / UI / 3D)
+        - Mini-game (UNO / Bầu Cua / Lô Tô / Tiến Lên / Xì Dách)
+        - Multiplayer (Worker / Durable Object)
+        - Shared / Portal / Audio
+        - CI / Tooling / Docs
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe actual vs expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment & Evidence
+      description: Browser/OS, quality tier, console error, screenshot, or room code (do NOT paste tokens/secrets).

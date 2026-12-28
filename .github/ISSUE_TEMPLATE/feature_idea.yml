@@ -1,0 +1,36 @@
+name: Feature / Idea
+description: Propose a new feature, game enhancement, or WoW improvement
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Estimated Risk Tier
+      options:
+        - Tier S (Low — docs/i18n/tests/small refactor)
+        - Tier M (Standard — game/UI/3D/engine feature)
+        - Tier L (High — protocol/DO schema/config/deps/CI)
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Idea
+      description: What user problem or opportunity does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: ac
+    attributes:
+      label: Acceptance Criteria
+      description: Clear, testable conditions for completion.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Reuse / Migration Notes
+      description: Existing @bil/* symbols to reuse, or GameRoomDO / protocol compatibility notes.
