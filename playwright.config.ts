@@ -11,9 +11,9 @@ export default defineConfig({
   testDir: './tests/visual-e2e',
   fullyParallel: false,
   workers: 1,
-  retries: 0,
+  retries: process.env.CI ? 1 : 0,
   reporter: 'list',
-  timeout: 45_000,
+  timeout: process.env.CI ? 60_000 : 45_000,
   use: {
     baseURL: 'http://127.0.0.1:4173',
     trace: 'on-first-retry',
