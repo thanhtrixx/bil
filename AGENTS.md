@@ -64,3 +64,19 @@ A task is **NOT complete** until `pnpm run check` exits with code `0` (and `pnpm
 Follow [docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL.md) (project ID `bil`) for all Cloud ↔ Local handoffs:
 - Code patches/bundles from Cloud: `ssync apply` (runs `pnpm run check:ci` and auto-commits on pass).
 - Export local commits / clean snapshot to Cloud: `ssync export bil` or `ssync export bil --full`.
+- Operational note: avoid running `ssync apply` directly on `main` once branch protection is enabled; checkout a working branch first.
+
+## 9. Agent ↔ Human Delivery WoW, PR Governance & Security
+- **Standard Flow**: Intake & Risk Tier → Plan & Design (Human approves **Tier M/L**) → Branch from `origin/main` → Implement + shift-left tests → Self-review + `pnpm run check:ci` (and `pnpm run verify:all` for UI/3D/build) → Atomic commit & push → Open PR (fill template) → Wait for GitHub CI green → Human review & **Squash Merge** → Local manual deploy **only when Human explicitly instructs**.
+- **3-State Definition of Done**:
+  - **IMPLEMENTED** (not done): code changed and `pnpm run check` passed locally.
+  - **READY_FOR_REVIEW** (default agent completion): on a feature branch (never `main`), committed cleanly, pushed, PR opened with template/evidence, and GitHub CI status reported (self-fix CI failures without weakening checks).
+  - **RELEASED**: PR squash-merged into `main`, CI green on `main`, and local manual deploy completed + smoke-checked after explicit Human instruction.
+- **Risk Tiers**:
+  - **Tier S (Low)**: docs, i18n copy, tests only, small internal refactor.
+  - **Tier M (Standard)**: game/UI/3D feature, `@bil/engine` rule, bot/audio change.
+  - **Tier L (High)**: WebSocket protocol, `GameRoomDO` / `RoomInternalState` schema, `apps/worker/wrangler.jsonc`, dependencies, CI/deploy config (requires migration & rollback plan).
+- **Hard Guardrails & Zero-Secret Exposure**:
+  - **NEVER** read, `cat`, `grep`, `source`, print, or upload `.env` or secret files. Use `.env.example` for documented variable names only.
+  - **NEVER** push directly to `main`, force-push `main`, or pass `--no-verify`.
+  - **NEVER** deploy to production automatically after a PR merge; wait for explicit Human deploy instruction and run only from clean `main` synced with `origin/main` and green CI (using Human's `wrangler login` session stored outside the repo).
