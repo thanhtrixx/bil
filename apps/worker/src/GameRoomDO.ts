@@ -38,6 +38,7 @@ import {
 } from './_internal/roomBroadcast';
 import {
   IDLE_TIMEOUT_MS,
+  migrateRoomState,
   type RoomInternalState,
   SQLITE_CHECKPOINT_INTERVAL,
   toProjectedSnapshot,
@@ -67,7 +68,11 @@ export class GameRoomDO extends DurableObject<Env> {
         .exec<{ payload: string }>('SELECT payload FROM room_state WHERE id = 1')
         .toArray();
       if (rows[0]?.payload) {
-        this.room = JSON.parse(rows[0].payload) as RoomInternalState;
+        const { room, migrated } = migrateRoomState(JSON.parse(rows[0].payload));
+        this.room = room;
+        if (migrated) {
+          this.persistRoom(room.lastActivityMs || Date.now(), true);
+        }
       }
     });
   }

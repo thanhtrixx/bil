@@ -6,6 +6,7 @@ import {
   generateSeatToken,
   pickUnusedAvatar,
   pickUnusedColor,
+  ROOM_SCHEMA_VERSION,
   type RoomActionResult,
   type RoomInternalState,
   requireHostLobby,
@@ -120,6 +121,7 @@ export function createInitialRoom(
   return {
     ok: true,
     room: {
+      schemaVersion: ROOM_SCHEMA_VERSION,
       roomCode,
       gameId: def.id,
       status: 'lobby',
