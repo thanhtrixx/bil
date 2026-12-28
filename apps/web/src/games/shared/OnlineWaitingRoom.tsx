@@ -2,6 +2,7 @@ import type { GenericRoomSeat, GenericRoomSnapshot } from '@bil/game-core';
 import { type BotPersonality, type RoomConnectionStatus, toTokenKind } from '@bil/shared';
 import { GameButton, GameIcon, TokenIcon, UI_COPY } from '@bil/ui';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { isRoomSeatHost } from './useGameRoomSession';
 
 type WaitingRoomLanguage = 'vi' | 'en';
 
@@ -105,7 +106,7 @@ function GameWaitingRoomPanel({
     },
     [],
   );
-  const isHost = room.seats.some((seat) => seat.playerId === localPlayerId && seat.isHost);
+  const isHost = isRoomSeatHost(room, localPlayerId);
   const inviteUrl = `/games/${gameId}?room=${room.roomCode}`;
   const statusLabel = connectionStatus ? t[CONNECTION_LABEL_KEYS[connectionStatus]] : null;
   const canAddBot = isHost && room.seats.length < maxSeats;

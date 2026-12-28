@@ -75,9 +75,22 @@ function resolveGuestIdentity(profile?: GuestProfile) {
   };
 }
 
-function isRoomHost(room: GenericRoomSnapshot | null, playerId: string | null): boolean {
+/** Check whether the given player ID currently occupies the host seat in a room snapshot. */
+export function isRoomSeatHost(room: GenericRoomSnapshot | null, playerId: string | null): boolean {
   if (!room || !playerId) return false;
   return room.seats.some((seat) => seat.playerId === playerId && seat.isHost);
+}
+
+/** Resolve the active view from a live online room or projected offline match state. */
+export function resolveActiveGameView<TState, TView>(
+  roomLive: boolean,
+  roomView: TView | null,
+  offlineState: TState | null,
+  projectState: (state: TState, localSeatId: string) => TView,
+  localSeatId: string,
+): TView | null {
+  if (roomLive) return roomView;
+  return offlineState ? projectState(offlineState, localSeatId) : null;
 }
 
 /** Apply a pure domain command to an offline state ref, syncing errors, state, and domain events. */
@@ -283,7 +296,7 @@ export function useGameRoomSession<TView, TEvent = unknown>({
     playerId: snap.playerId,
     actorId: roomLive ? snap.playerId : localSeatId,
     isSpectator: snap.isSpectator,
-    isHost: isRoomHost(snap.room, snap.playerId),
+    isHost: isRoomSeatHost(snap.room, snap.playerId),
     status: snap.status,
     roomLive,
     errorMessage,

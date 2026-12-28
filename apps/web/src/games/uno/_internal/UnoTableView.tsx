@@ -1,18 +1,12 @@
 import type { UnoCard, UnoColor, UnoPlayerView } from '@bil/game-uno';
 import { detectRecommendedQuality, UnoStage3D } from '@bil/scene-3d/tabletop';
-import {
-  GameButton,
-  GameCrestArt,
-  GameWinnerOverlay,
-  HandFan,
-  ImpactCallout,
-  PlayingCard,
-  UI_COPY,
-} from '@bil/ui';
+import { GameButton, GameCrestArt, GameWinnerOverlay, ImpactCallout, UI_COPY } from '@bil/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type ActiveJuiceCallout,
+  CardHandDock,
   GameTableHeader,
+  GameTableViewport,
   resolveCalloutProps,
   resolveTabletopQuality,
   useCardDragToPlay,
@@ -232,39 +226,34 @@ function UnoHandTray(p: {
   onCardDragPlay: (card: UnoCard) => void;
   onCardClick: (card: UnoCard) => void;
 }) {
-  const cardSize = p.isCompact ? 'sm' : 'md';
   return (
-    <footer className="rounded-2xl border border-amber-200/20 bg-stone-950/68 px-2 py-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.5)] backdrop-blur-md sm:px-3 sm:py-2">
-      <div data-testid="uno-hand">
-        <HandFan ariaLabel={p.t.unoTitle} emptyText="—">
-          {p.view.myHand.map((card, idx) => {
-            const display = getUnoCardDisplay(card);
-            const isPlayable = p.isMyTurn && p.playableSet.has(card.id);
-            return (
-              <div
-                key={card.id}
-                className={isPlayable ? 'shrink-0 touch-pan-x' : 'shrink-0'}
-                {...p.dragHandlers(isPlayable, () => p.onCardDragPlay(card))}
-              >
-                <PlayingCard
-                  label={display.label}
-                  cornerLabel={display.cornerLabel}
-                  sublabel={display.sublabel}
-                  tone={display.tone}
-                  size={cardSize}
-                  dealIndex={idx}
-                  playable={isPlayable}
-                  disabled={p.isMyTurn && !isPlayable}
-                  testId={`uno-card-${card.id}`}
-                  ariaLabel={`${card.color} ${card.value}`}
-                  onClick={() => p.onCardClick(card)}
-                />
-              </div>
-            );
-          })}
-        </HandFan>
-      </div>
-    </footer>
+    <CardHandDock
+      cards={p.view.myHand}
+      ariaLabel={p.t.unoTitle}
+      handTestId="uno-hand"
+      isCompact={p.isCompact}
+      dragHandlers={p.dragHandlers}
+      renderCardState={(card) => {
+        const display = getUnoCardDisplay(card);
+        const isPlayable = p.isMyTurn && p.playableSet.has(card.id);
+        return {
+          canDrag: isPlayable,
+          wrapperClassName: isPlayable ? 'shrink-0 touch-pan-x' : 'shrink-0',
+          onDragPlay: () => p.onCardDragPlay(card),
+          onClick: () => p.onCardClick(card),
+          cardProps: {
+            label: display.label,
+            cornerLabel: display.cornerLabel,
+            sublabel: display.sublabel,
+            tone: display.tone,
+            playable: isPlayable,
+            disabled: p.isMyTurn && !isPlayable,
+            testId: `uno-card-${card.id}`,
+            ariaLabel: `${card.color} ${card.value}`,
+          },
+        };
+      }}
+    />
   );
 }
 
@@ -309,11 +298,11 @@ export function UnoTableView(props: UnoTableViewProps) {
     triggerCardPlay(card);
   };
   const handleDraw = () => canDraw && props.onDrawCard();
-  const shakeClass = props.shaking ? 'animate-screen-shake' : '';
-
   return (
-    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[#1a0d0b] text-amber-50">
-      <div className="absolute inset-0">
+    <GameTableViewport
+      bgClass="bg-[#1a0d0b]"
+      shaking={Boolean(props.shaking)}
+      stage={
         <UnoStage3D
           quality={quality}
           seats={stageSeats}
@@ -330,83 +319,78 @@ export function UnoTableView(props: UnoTableViewProps) {
           paused={Boolean(view.winnerId)}
           onClickDrawPile={handleDraw}
         />
-      </div>
-      <div
-        className={`pointer-events-none relative z-10 flex h-full w-full flex-col justify-between gap-1.5 p-2 sm:gap-2 sm:px-3.5 sm:py-2 ${shakeClass}`}
-      >
-        <div className="flex flex-col gap-1.5">
-          <div className="pointer-events-auto rounded-2xl border border-amber-300/25 bg-stone-950/60 px-2.5 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md sm:px-3">
-            <GameTableHeader
-              crest={<GameCrestArt kind="uno" className="h-6 w-6" />}
-              title={t.unoTitle}
-              isSpectator={isSpectator}
-              spectatorLabel={t.unoSpectatorBadge}
-              backLobbyLabel={t.unoBackLobby}
-              backPortalLabel={t.backToPortal}
-              seatStripTestId="uno-seat-strip"
-              seats={seatItems}
-              onBackToLobby={props.onBackToLobby}
-              onBackToPortal={props.onBackToPortal}
+      }
+      overlays={
+        <>
+          <ImpactCallout {...resolveCalloutProps(props.callout)} />
+          {pendingWildCardId && (
+            <WildColorPicker
+              language={language}
+              onCancel={() => setPendingWildCardId(null)}
+              onPick={(color) => {
+                const cardId = pendingWildCardId;
+                setPendingWildCardId(null);
+                props.onPlayCard(cardId, color);
+              }}
             />
-          </div>
-          <UnoStatusBanner
+          )}
+          {view.winnerId && (
+            <GameWinnerOverlay
+              theme="mahogany"
+              title={t.unoWinnerTitle}
+              winnerName={winnerName}
+              subtitle={`+${winnerScore} pts`}
+              canRestart={!props.isOnline || props.isHost}
+              playAgainLabel={t.unoPlayAgain}
+              backToLobbyLabel={t.unoBackLobby}
+              playAgainTestId="uno-play-again-btn"
+              onPlayAgain={props.onPlayAgain}
+              onBackToLobby={props.onBackToLobby}
+            />
+          )}
+        </>
+      }
+    >
+      <div className="flex flex-col gap-1.5">
+        <GameTableHeader
+          framed
+          crest={<GameCrestArt kind="uno" className="h-6 w-6" />}
+          title={t.unoTitle}
+          isSpectator={isSpectator}
+          spectatorLabel={t.unoSpectatorBadge}
+          backLobbyLabel={t.unoBackLobby}
+          backPortalLabel={t.backToPortal}
+          seatStripTestId="uno-seat-strip"
+          seats={seatItems}
+          onBackToLobby={props.onBackToLobby}
+          onBackToPortal={props.onBackToPortal}
+        />
+        <UnoStatusBanner t={t} view={view} isMyTurn={isMyTurn} errorMessage={props.errorMessage} />
+      </div>
+      <div className="pointer-events-auto mx-auto flex w-full max-w-5xl flex-col gap-1.5">
+        <UnoBottomToolbar
+          t={t}
+          view={view}
+          canDraw={canDraw}
+          canCallUno={canCallUno}
+          canPass={canPass}
+          onDrawCard={handleDraw}
+          onCallUno={props.onCallUno}
+          onPassTurn={props.onPassTurn}
+        />
+        {!isSpectator && (
+          <UnoHandTray
             t={t}
             view={view}
             isMyTurn={isMyTurn}
-            errorMessage={props.errorMessage}
+            isCompact={isCompact}
+            playableSet={playableSet}
+            dragHandlers={dragHandlers}
+            onCardDragPlay={triggerCardPlay}
+            onCardClick={handleCardClick}
           />
-        </div>
-        <div className="pointer-events-auto mx-auto flex w-full max-w-5xl flex-col gap-1.5">
-          <UnoBottomToolbar
-            t={t}
-            view={view}
-            canDraw={canDraw}
-            canCallUno={canCallUno}
-            canPass={canPass}
-            onDrawCard={handleDraw}
-            onCallUno={props.onCallUno}
-            onPassTurn={props.onPassTurn}
-          />
-          {!isSpectator && (
-            <UnoHandTray
-              t={t}
-              view={view}
-              isMyTurn={isMyTurn}
-              isCompact={isCompact}
-              playableSet={playableSet}
-              dragHandlers={dragHandlers}
-              onCardDragPlay={triggerCardPlay}
-              onCardClick={handleCardClick}
-            />
-          )}
-        </div>
+        )}
       </div>
-      <ImpactCallout {...resolveCalloutProps(props.callout)} />
-      {pendingWildCardId && (
-        <WildColorPicker
-          language={language}
-          onCancel={() => setPendingWildCardId(null)}
-          onPick={(color) => {
-            const cardId = pendingWildCardId;
-            setPendingWildCardId(null);
-            props.onPlayCard(cardId, color);
-          }}
-        />
-      )}
-      {view.winnerId && (
-        <GameWinnerOverlay
-          theme="mahogany"
-          title={t.unoWinnerTitle}
-          winnerName={winnerName}
-          subtitle={`+${winnerScore} pts`}
-          canRestart={!props.isOnline || props.isHost}
-          playAgainLabel={t.unoPlayAgain}
-          backToLobbyLabel={t.unoBackLobby}
-          playAgainTestId="uno-play-again-btn"
-          onPlayAgain={props.onPlayAgain}
-          onBackToLobby={props.onBackToLobby}
-        />
-      )}
-    </div>
+    </GameTableViewport>
   );
 }

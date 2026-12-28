@@ -15,7 +15,12 @@ import {
   UI_COPY,
 } from '@bil/ui';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
-import { buildBaseSeatStripItem, GameTableHeader, resolveTabletopQuality } from '../../shared';
+import {
+  buildBaseSeatStripItem,
+  GameTableHeader,
+  GameTableViewport,
+  resolveTabletopQuality,
+} from '../../shared';
 import { LoToTicketGrid } from './LoToTicketGrid';
 import { getLoToBallStyle } from './loToView';
 
@@ -312,8 +317,9 @@ export function LoToTableView(props: LoToTableViewProps) {
   const winningRowSet = useMemo(() => new Set(view.winningRow), [view.winningRow]);
 
   return (
-    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[#1b0606] text-amber-50">
-      <div className="absolute inset-0">
+    <GameTableViewport
+      bgClass="bg-[#1b0606]"
+      stage={
         <LoToStage3D
           quality={quality}
           lastNumber={view.lastNumber}
@@ -328,86 +334,86 @@ export function LoToTableView(props: LoToTableViewProps) {
           paused={view.winnerId !== null}
           onClickDrum={flags.canDraw ? props.onDrawNumber : undefined}
         />
-      </div>
+      }
+      overlays={
+        <>
+          <ImpactCallout
+            text={props.falseKinhPlayerName ? t.loToWrongKinh : null}
+            triggerKey={`false-kinh-${props.falseKinhKey ?? 0}`}
+            tone="rose"
+          />
 
-      <div className="pointer-events-none relative z-10 flex h-full w-full flex-col justify-between gap-2 p-2 sm:px-3.5 sm:py-2">
-        <div className="flex flex-col gap-1.5">
-          <div className="pointer-events-auto rounded-2xl border border-amber-300/25 bg-stone-950/70 px-2.5 py-1.5 backdrop-blur-md">
-            <GameTableHeader
-              crest={<GameCrestArt kind="lo-to" className="h-6 w-6" />}
-              title={t.loToTitle}
-              roundText={`${view.calledNumbers.length}/${LO_TO_MAX_BALL}`}
-              roomCode={props.roomCode}
-              isSpectator={isSpectator}
-              spectatorLabel={t.unoSpectatorBadge}
-              backLobbyLabel={t.loToBackLobby}
-              backPortalLabel={t.backToPortal}
-              seatStripTestId="lo-to-seat-strip"
-              seats={seatItems}
+          {view.winnerId !== null && (
+            <GameWinnerOverlay
+              theme="crimson"
+              title={t.loToWinnerBanner}
+              winnerName={flags.winner?.name ?? '—'}
+              leaderboard={buildLoToLeaderboard(view)}
+              canRestart={!isOnline || isHost}
+              playAgainLabel={t.loToPlayAgain}
+              backToLobbyLabel={t.loToBackLobby}
+              playAgainTestId="lo-to-play-again-btn"
+              onPlayAgain={props.onPlayAgain}
               onBackToLobby={props.onBackToLobby}
-              onBackToPortal={props.onBackToPortal}
-            />
-          </div>
-          <LoToCompactStatusRibbon
-            language={language}
-            view={view}
-            callerName={flags.callerName}
-            isMyDrawTurn={flags.isMyDrawTurn}
-          />
-          <LoToNotices
-            language={language}
-            falseKinhPlayerName={props.falseKinhPlayerName}
-            errorMessage={props.errorMessage}
-            allDrawn={view.remainingCount === 0 && view.winnerId === null}
-          />
-        </div>
-
-        <LoToTicketDock
-          view={view}
-          t={t}
-          flags={flags}
-          calledSet={calledSet}
-          markedSet={markedSet}
-          winningRowSet={winningRowSet}
+            >
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {view.winningRow.map((num, idx) => (
+                  <span
+                    key={num}
+                    style={{ '--stagger-idx': idx } as CSSProperties}
+                    className={`animate-dice-tumble inline-flex h-11 w-11 items-center justify-center rounded-full border-2 bg-gradient-to-br text-sm font-black tabular-nums shadow ${getLoToBallStyle(num)}`}
+                  >
+                    {num}
+                  </span>
+                ))}
+              </div>
+            </GameWinnerOverlay>
+          )}
+        </>
+      }
+    >
+      <div className="flex flex-col gap-1.5">
+        <GameTableHeader
+          framed
+          crest={<GameCrestArt kind="lo-to" className="h-6 w-6" />}
+          title={t.loToTitle}
+          roundText={`${view.calledNumbers.length}/${LO_TO_MAX_BALL}`}
+          roomCode={props.roomCode}
           isSpectator={isSpectator}
-          onMarkNumber={props.onMarkNumber}
-          onDrawNumber={props.onDrawNumber}
-          onClaimKinh={props.onClaimKinh}
+          spectatorLabel={t.unoSpectatorBadge}
+          backLobbyLabel={t.loToBackLobby}
+          backPortalLabel={t.backToPortal}
+          seatStripTestId="lo-to-seat-strip"
+          seats={seatItems}
+          onBackToLobby={props.onBackToLobby}
+          onBackToPortal={props.onBackToPortal}
+        />
+        <LoToCompactStatusRibbon
+          language={language}
+          view={view}
+          callerName={flags.callerName}
+          isMyDrawTurn={flags.isMyDrawTurn}
+        />
+        <LoToNotices
+          language={language}
+          falseKinhPlayerName={props.falseKinhPlayerName}
+          errorMessage={props.errorMessage}
+          allDrawn={view.remainingCount === 0 && view.winnerId === null}
         />
       </div>
 
-      <ImpactCallout
-        text={props.falseKinhPlayerName ? t.loToWrongKinh : null}
-        triggerKey={`false-kinh-${props.falseKinhKey ?? 0}`}
-        tone="rose"
+      <LoToTicketDock
+        view={view}
+        t={t}
+        flags={flags}
+        calledSet={calledSet}
+        markedSet={markedSet}
+        winningRowSet={winningRowSet}
+        isSpectator={isSpectator}
+        onMarkNumber={props.onMarkNumber}
+        onDrawNumber={props.onDrawNumber}
+        onClaimKinh={props.onClaimKinh}
       />
-
-      {view.winnerId !== null && (
-        <GameWinnerOverlay
-          theme="crimson"
-          title={t.loToWinnerBanner}
-          winnerName={flags.winner?.name ?? '—'}
-          leaderboard={buildLoToLeaderboard(view)}
-          canRestart={!isOnline || isHost}
-          playAgainLabel={t.loToPlayAgain}
-          backToLobbyLabel={t.loToBackLobby}
-          playAgainTestId="lo-to-play-again-btn"
-          onPlayAgain={props.onPlayAgain}
-          onBackToLobby={props.onBackToLobby}
-        >
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            {view.winningRow.map((num, idx) => (
-              <span
-                key={num}
-                style={{ '--stagger-idx': idx } as CSSProperties}
-                className={`animate-dice-tumble inline-flex h-11 w-11 items-center justify-center rounded-full border-2 bg-gradient-to-br text-sm font-black tabular-nums shadow ${getLoToBallStyle(num)}`}
-              >
-                {num}
-              </span>
-            ))}
-          </div>
-        </GameWinnerOverlay>
-      )}
-    </div>
+    </GameTableViewport>
   );
 }

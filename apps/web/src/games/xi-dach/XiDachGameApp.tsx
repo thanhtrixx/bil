@@ -1,7 +1,6 @@
 import { soundEngine } from '@bil/audio';
 import type { MatchPlayerSeat } from '@bil/game-core';
 import {
-  applyXiDachCommand,
   type XiDachCommand,
   type XiDachEvent,
   type XiDachGameConfig,
@@ -11,9 +10,16 @@ import {
 } from '@bil/game-xi-dach';
 import type { GuestProfile } from '@bil/shared';
 import { UI_COPY } from '@bil/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadUserPreferences } from '../../store/preferencesManager';
-import { buildOfflineMatchSeats, mapSimpleSfx, useGameRoomSession } from '../shared';
+import {
+  applyOfflineCommandWithRef,
+  buildOfflineMatchSeats,
+  leaveActiveMatchToLobby,
+  mapSimpleSfx,
+  resolveActiveGameView,
+  useGameRoomSession,
+} from '../shared';
 import { XiDachLobbyView } from './_internal/XiDachLobbyView';
 import { XiDachTableView } from './_internal/XiDachTableView';
 import { XI_DACH_SFX_TABLE, type XiDachLanguage } from './_internal/xiDachView';
@@ -68,22 +74,25 @@ export default function XiDachGameApp({
   const offlineStateRef = useRef<XiDachState | null>(null);
   offlineStateRef.current = offlineState;
 
+  const dispatchOffline = useCallback(
+    (cmd: XiDachCommand, silent = false) =>
+      applyOfflineCommandWithRef(offlineStateRef, xiDachGameDefinition.applyCommand, cmd, {
+        setState: setOfflineState,
+        setError: silent ? () => {} : roomSession.setErrorMessage,
+        clearError: silent ? () => {} : roomSession.clearError,
+        onEvents: playXiDachSfx,
+      }),
+    [roomSession.clearError, roomSession.setErrorMessage],
+  );
+
   useEffect(() => {
     if (!offlineState) return;
     const botCmd = findNextXiDachBotCommand(offlineState);
     if (!botCmd) return;
     const delay = offlineState.phase === 'BETTING' ? 320 : 520;
-    const timer = window.setTimeout(() => {
-      const prev = offlineStateRef.current;
-      if (!prev) return;
-      const result = applyXiDachCommand(prev, botCmd);
-      if (!result.ok) return;
-      offlineStateRef.current = result.state;
-      setOfflineState(result.state);
-      playXiDachSfx(result.events);
-    }, delay);
+    const timer = window.setTimeout(() => dispatchOffline(botCmd, true), delay);
     return () => window.clearTimeout(timer);
-  }, [offlineState]);
+  }, [offlineState, dispatchOffline]);
 
   const startOffline = (count: number, cfg: XiDachGameConfig) => {
     roomSession.clearError();
@@ -100,28 +109,17 @@ export default function XiDachGameApp({
   };
 
   const dispatchCommand = (command: XiDachCommand) => {
-    if (roomSession.roomLive) {
-      roomSession.sendCommand(command);
-      return;
-    }
-    const prev = offlineStateRef.current;
-    if (!prev) return;
-    const result = applyXiDachCommand(prev, command);
-    if (!result.ok) {
-      roomSession.setErrorMessage(result.error);
-      return;
-    }
-    offlineStateRef.current = result.state;
-    roomSession.clearError();
-    setOfflineState(result.state);
-    playXiDachSfx(result.events);
+    if (roomSession.roomLive) roomSession.sendCommand(command);
+    else dispatchOffline(command);
   };
 
-  const activeView = roomSession.roomLive
-    ? roomSession.view
-    : offlineState
-      ? xiDachGameDefinition.projectStateForPlayer(offlineState, LOCAL_SEAT_ID)
-      : null;
+  const activeView = resolveActiveGameView(
+    roomSession.roomLive,
+    roomSession.view,
+    offlineState,
+    xiDachGameDefinition.projectStateForPlayer,
+    LOCAL_SEAT_ID,
+  );
 
   if (!activeView) {
     return (
@@ -160,14 +158,7 @@ export default function XiDachGameApp({
         if (roomSession.roomLive) roomSession.rematch();
         else if (lastSetup) startOffline(lastSetup.count, lastSetup.cfg);
       }}
-      onBackToLobby={() => {
-        if (roomSession.roomLive) roomSession.leaveRoom();
-        else {
-          offlineStateRef.current = null;
-          setOfflineState(null);
-          roomSession.clearError();
-        }
-      }}
+      onBackToLobby={() => leaveActiveMatchToLobby(roomSession, offlineStateRef, setOfflineState)}
       onBackToPortal={onBackToPortal}
     />
   );

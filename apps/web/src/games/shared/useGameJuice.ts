@@ -26,16 +26,36 @@ export interface ActiveJuiceCallout {
   tone: ImpactCalloutTone;
 }
 
-function playResolvedSfx<TEvent>(rule: GameJuiceRule<TEvent>, event: TEvent): void {
-  if (!rule.sfx) return;
-  const resolved = typeof rule.sfx === 'function' ? rule.sfx(event) : rule.sfx;
-  if (!resolved) return;
-  const list = Array.isArray(resolved) ? resolved : [resolved];
-  for (const id of list) soundEngine.play(id as SoundEffectId);
+/** Pure outcome produced by evaluating a single GameJuiceRule against a domain event. */
+export interface ResolvedJuiceEvent {
+  sfx: SoundEffectId[];
+  callout: { text: string; tone: ImpactCalloutTone } | null;
+  shake: boolean;
+  confetti: boolean;
 }
 
 function resolveFlag<TEvent>(flag: boolean | ((ev: TEvent) => boolean) | undefined, ev: TEvent) {
   return typeof flag === 'function' ? flag(ev) : Boolean(flag);
+}
+
+/** Evaluate a declarative juice rule against a domain event into pure SFX and visual triggers. */
+export function resolveJuiceEvent<TEvent>(
+  rule: GameJuiceRule<TEvent>,
+  event: TEvent,
+): ResolvedJuiceEvent {
+  const rawSfx = typeof rule.sfx === 'function' ? rule.sfx(event) : rule.sfx;
+  const sfx: SoundEffectId[] = !rawSfx
+    ? []
+    : Array.isArray(rawSfx)
+      ? [...rawSfx]
+      : [rawSfx as SoundEffectId];
+  const text = typeof rule.callout === 'function' ? rule.callout(event) : rule.callout;
+  return {
+    sfx,
+    callout: text ? { text, tone: rule.tone ?? 'gold' } : null,
+    shake: resolveFlag(rule.shake, event),
+    confetti: resolveFlag(rule.confetti, event),
+  };
 }
 
 function applySingleJuiceRule<TEvent>(
@@ -47,11 +67,11 @@ function applySingleJuiceRule<TEvent>(
     onConfetti: () => void;
   },
 ): void {
-  playResolvedSfx(rule, event);
-  const text = typeof rule.callout === 'function' ? rule.callout(event) : rule.callout;
-  if (text) handlers.onCallout(text, rule.tone ?? 'gold');
-  if (resolveFlag(rule.shake, event)) handlers.onShake();
-  if (resolveFlag(rule.confetti, event)) handlers.onConfetti();
+  const resolved = resolveJuiceEvent(rule, event);
+  for (const id of resolved.sfx) soundEngine.play(id);
+  if (resolved.callout) handlers.onCallout(resolved.callout.text, resolved.callout.tone);
+  if (resolved.shake) handlers.onShake();
+  if (resolved.confetti) handlers.onConfetti();
 }
 
 /** Normalize an optional ActiveJuiceCallout with fallback text, key, and tone for ImpactCallout. */

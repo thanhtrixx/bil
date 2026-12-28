@@ -8,14 +8,17 @@ import {
   tienLenGameDefinition,
 } from '@bil/game-tien-len';
 import type { GuestProfile } from '@bil/shared';
-import { GameButton, GameCrestArt, UI_COPY } from '@bil/ui';
+import { GameCrestArt, UI_COPY } from '@bil/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadUserPreferences } from '../../store/preferencesManager';
 import {
   applyOfflineCommandWithRef,
   buildOfflineMatchSeats,
   type GameJuiceMap,
+  GameLobbyHeader,
+  leaveActiveMatchToLobby,
   OnlineWaitingRoom,
+  resolveActiveGameView,
   useGameJuice,
   useGameRoomSession,
 } from '../shared';
@@ -114,13 +117,17 @@ export default function TienLenGameApp({
     return () => window.clearTimeout(timer);
   }, [offlineState, dispatchOffline]);
 
-  const activeView = useMemo<TienLenPlayerView | null>(() => {
-    if (session.roomLive && session.view) return session.view;
-    if (offlineState) {
-      return tienLenGameDefinition.projectStateForPlayer(offlineState, TL_LOCAL_SEAT_ID);
-    }
-    return null;
-  }, [session.roomLive, session.view, offlineState]);
+  const activeView = useMemo<TienLenPlayerView | null>(
+    () =>
+      resolveActiveGameView(
+        session.roomLive,
+        session.view,
+        offlineState,
+        tienLenGameDefinition.projectStateForPlayer,
+        TL_LOCAL_SEAT_ID,
+      ),
+    [session.roomLive, session.view, offlineState],
+  );
 
   const dispatchActive = (cmd: TienLenCommand) => {
     if (session.roomLive) session.sendCommand(cmd);
@@ -147,12 +154,7 @@ export default function TienLenGameApp({
         onPlayAgain={() => (session.roomLive ? session.rematch() : startOffline(lastCount))}
         onBackToLobby={() => {
           juice.resetJuice();
-          if (session.roomLive) session.leaveRoom();
-          else {
-            offlineStateRef.current = null;
-            setOfflineState(null);
-            session.clearError();
-          }
+          leaveActiveMatchToLobby(session, offlineStateRef, setOfflineState);
         }}
         onBackToPortal={onBackToPortal}
       />
@@ -162,30 +164,14 @@ export default function TienLenGameApp({
   return (
     <div className="flex min-h-dvh w-full items-center justify-center bg-[radial-gradient(circle_at_50%_25%,#123c2f_0%,#0a1e18_68%,#07110e_100%)] p-4 sm:p-6">
       <div className="w-full max-w-3xl space-y-5 rounded-3xl border border-amber-300/30 bg-stone-950/88 p-5 shadow-[0_24px_60px_rgba(0,0,0,0.65)] sm:p-7">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <GameCrestArt kind="tien-len" className="h-9 w-9" />
-              <h1 className="font-display text-3xl font-black tracking-tight text-amber-300">
-                {t.tienLenTitle}
-              </h1>
-            </div>
-            <p className="mt-1 text-sm font-medium text-amber-100/75">{t.tienLenSubtitle}</p>
-          </div>
-          {onBackToPortal && (
-            <GameButton
-              variant="wood"
-              size="sm"
-              data-testid="back-portal-btn"
-              onClick={() => {
-                soundEngine.play('uiClick');
-                onBackToPortal();
-              }}
-            >
-              ← {t.backToPortal}
-            </GameButton>
-          )}
-        </div>
+        <GameLobbyHeader
+          crest={<GameCrestArt kind="tien-len" className="h-8 w-8" />}
+          title={t.tienLenTitle}
+          subtitle={t.tienLenSubtitle}
+          backPortalLabel={t.backToPortal}
+          onBackToPortal={onBackToPortal}
+          onUiSound={() => soundEngine.play('uiClick')}
+        />
 
         {session.room ? (
           <OnlineWaitingRoom

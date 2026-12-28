@@ -13,8 +13,7 @@ import {
   useFlyLayer,
 } from '@bil/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { loadUserPreferences } from '../../../store/preferencesManager';
-import { GameTableHeader } from '../../shared';
+import { GameTableHeader, GameTableViewport, resolveTabletopQuality } from '../../shared';
 import { BauCuaDiceTray, BauCuaQuickBetStrip } from './BauCuaOverlays';
 import {
   BAU_CUA_CHIP_AMOUNTS,
@@ -95,23 +94,22 @@ function BauCuaHeader({
       ? 'border-amber-300/60 bg-amber-500/20 text-amber-200'
       : 'border-emerald-300/60 bg-emerald-500/20 text-emerald-200';
   return (
-    <div className="rounded-2xl border border-amber-300/25 bg-stone-950/60 px-2.5 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md sm:px-3">
-      <GameTableHeader
-        crest={<GameCrestArt kind="bau-cua" className="h-6 w-6" />}
-        title={t.bauCuaTitle}
-        roundText={`${t.bauCuaRoundLabel} ${view.round}/${view.maxRounds}`}
-        phaseLabel={view.phase !== 'GAME_OVER' ? phaseLabel : undefined}
-        phaseToneClass={phaseTone}
-        isSpectator={isSpectator}
-        spectatorLabel={t.unoSpectatorBadge}
-        backLobbyLabel={t.bauCuaBackLobby}
-        backPortalLabel={t.backToPortal}
-        seatStripTestId="bau-cua-seat-strip"
-        seats={seats}
-        onBackToLobby={onBackToLobby}
-        onBackToPortal={onBackToPortal}
-      />
-    </div>
+    <GameTableHeader
+      framed
+      crest={<GameCrestArt kind="bau-cua" className="h-6 w-6" />}
+      title={t.bauCuaTitle}
+      roundText={`${t.bauCuaRoundLabel} ${view.round}/${view.maxRounds}`}
+      phaseLabel={view.phase !== 'GAME_OVER' ? phaseLabel : undefined}
+      phaseToneClass={phaseTone}
+      isSpectator={isSpectator}
+      spectatorLabel={t.unoSpectatorBadge}
+      backLobbyLabel={t.bauCuaBackLobby}
+      backPortalLabel={t.backToPortal}
+      seatStripTestId="bau-cua-seat-strip"
+      seats={seats}
+      onBackToLobby={onBackToLobby}
+      onBackToPortal={onBackToPortal}
+    />
   );
 }
 
@@ -231,7 +229,7 @@ function resolveBauCuaCallout(
 export function BauCuaTableView(props: BauCuaTableViewProps) {
   const { view, localPlayerId, isSpectator } = props;
   const t = UI_COPY[props.language];
-  const quality = useMemo(() => loadUserPreferences().quality ?? detectRecommendedQuality(), []);
+  const quality = useMemo(() => resolveTabletopQuality(detectRecommendedQuality), []);
   const [selectedChip, setSelectedChip] = useState<number>(100);
   const [shakeNonce, setShakeNonce] = useState<number>(0);
   const prevRoundRef = useRef<number | null>(null);
@@ -281,8 +279,9 @@ export function BauCuaTableView(props: BauCuaTableViewProps) {
   }, [ctrl.myBalance, selectedChip]);
 
   return (
-    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[#2b0907] text-amber-50">
-      <div className="absolute inset-0">
+    <GameTableViewport
+      bgClass="bg-[#2b0907]"
+      stage={
         <BauCuaStage3D
           quality={quality}
           phase={stagePhase}
@@ -296,91 +295,90 @@ export function BauCuaTableView(props: BauCuaTableViewProps) {
           onSelectMascot={handlePlaceWithFly}
           onRequestShake={handleShakeBowl}
         />
-      </div>
+      }
+      overlays={
+        <>
+          <FlyLayerOverlay items={fly.items} onDone={fly.handleDone} />
+          <ImpactCallout
+            text={calloutText}
+            triggerKey={`bc-win-${view.round}-${view.lastDice?.join('-') ?? ''}`}
+            tone="gold"
+          />
 
-      <div className="pointer-events-none relative z-10 flex h-full w-full flex-col justify-between gap-1.5 p-2 sm:gap-2 sm:px-3.5 sm:py-2">
-        <div className="flex flex-col gap-1.5">
+          {view.phase === 'GAME_OVER' && (
+            <GameWinnerOverlay
+              theme="crimson"
+              title={t.unoWinnerTitle}
+              winnerName={winnerNames}
+              leaderboard={buildBauCuaLeaderboard(view, t)}
+              canRestart={!props.isOnline || props.isHost}
+              playAgainLabel={t.unoPlayAgain}
+              backToLobbyLabel={t.bauCuaBackLobby}
+              playAgainTestId="bau-cua-play-again-btn"
+              onPlayAgain={props.onPlayAgain}
+              onBackToLobby={props.onBackToLobby}
+            />
+          )}
+        </>
+      }
+    >
+      <div className="flex flex-col gap-1.5">
+        <BauCuaHeader
+          t={t}
+          view={view}
+          isSpectator={isSpectator}
+          seats={seats}
+          onBackToLobby={props.onBackToLobby}
+          onBackToPortal={props.onBackToPortal}
+        />
+
+        <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-end">
           <div className="pointer-events-auto">
-            <BauCuaHeader
+            <BauCuaDiceTray
               t={t}
               view={view}
-              isSpectator={isSpectator}
-              seats={seats}
-              onBackToLobby={props.onBackToLobby}
-              onBackToPortal={props.onBackToPortal}
+              localPlayerId={localPlayerId}
+              onShake={view.phase === 'BETTING' ? handleShakeBowl : undefined}
             />
           </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-end">
-            <div className="pointer-events-auto">
-              <BauCuaDiceTray
-                t={t}
-                view={view}
-                localPlayerId={localPlayerId}
-                onShake={view.phase === 'BETTING' ? handleShakeBowl : undefined}
-              />
+          {props.errorMessage && (
+            <div
+              role="alert"
+              className="pointer-events-auto rounded-xl border border-rose-300/60 bg-rose-950/85 px-3 py-1 text-xs font-bold text-rose-100 backdrop-blur-md"
+            >
+              {props.errorMessage}
             </div>
-            {props.errorMessage && (
-              <div
-                role="alert"
-                className="pointer-events-auto rounded-xl border border-rose-300/60 bg-rose-950/85 px-3 py-1 text-xs font-bold text-rose-100 backdrop-blur-md"
-              >
-                {props.errorMessage}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="pointer-events-auto mx-auto flex w-full max-w-4xl flex-col gap-1">
-          <BauCuaQuickBetStrip
-            t={t}
-            betsByMascot={betsByMascot}
-            myBets={ctrl.myBets}
-            lastDice={view.lastDice}
-            isRevealed={ctrl.isRevealed}
-            canClick={ctrl.canPlaceChip}
-            onSelectMascot={handlePlaceWithFly}
-          />
-
-          <BauCuaActionBar
-            t={t}
-            effectiveChip={ctrl.effectiveChip}
-            myBalance={ctrl.myBalance}
-            myTotalBet={ctrl.myTotalBet}
-            isBetting={view.phase === 'BETTING'}
-            isLocked={ctrl.isLocked}
-            canBetNow={ctrl.canBetNow}
-            canClear={ctrl.canClear}
-            showNextRound={ctrl.showNextRound}
-            onSelectChip={setSelectedChip}
-            onClearBets={props.onClearBets}
-            onLockBet={props.onLockBet}
-            onNextRound={props.onNextRound}
-          />
+          )}
         </div>
       </div>
 
-      <FlyLayerOverlay items={fly.items} onDone={fly.handleDone} />
-      <ImpactCallout
-        text={calloutText}
-        triggerKey={`bc-win-${view.round}-${view.lastDice?.join('-') ?? ''}`}
-        tone="gold"
-      />
-
-      {view.phase === 'GAME_OVER' && (
-        <GameWinnerOverlay
-          theme="crimson"
-          title={t.unoWinnerTitle}
-          winnerName={winnerNames}
-          leaderboard={buildBauCuaLeaderboard(view, t)}
-          canRestart={!props.isOnline || props.isHost}
-          playAgainLabel={t.unoPlayAgain}
-          backToLobbyLabel={t.bauCuaBackLobby}
-          playAgainTestId="bau-cua-play-again-btn"
-          onPlayAgain={props.onPlayAgain}
-          onBackToLobby={props.onBackToLobby}
+      <div className="pointer-events-auto mx-auto flex w-full max-w-4xl flex-col gap-1">
+        <BauCuaQuickBetStrip
+          t={t}
+          betsByMascot={betsByMascot}
+          myBets={ctrl.myBets}
+          lastDice={view.lastDice}
+          isRevealed={ctrl.isRevealed}
+          canClick={ctrl.canPlaceChip}
+          onSelectMascot={handlePlaceWithFly}
         />
-      )}
-    </div>
+
+        <BauCuaActionBar
+          t={t}
+          effectiveChip={ctrl.effectiveChip}
+          myBalance={ctrl.myBalance}
+          myTotalBet={ctrl.myTotalBet}
+          isBetting={view.phase === 'BETTING'}
+          isLocked={ctrl.isLocked}
+          canBetNow={ctrl.canBetNow}
+          canClear={ctrl.canClear}
+          showNextRound={ctrl.showNextRound}
+          onSelectChip={setSelectedChip}
+          onClearBets={props.onClearBets}
+          onLockBet={props.onLockBet}
+          onNextRound={props.onNextRound}
+        />
+      </div>
+    </GameTableViewport>
   );
 }

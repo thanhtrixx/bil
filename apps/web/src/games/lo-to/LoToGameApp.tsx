@@ -16,6 +16,7 @@ import {
   buildOfflineMatchSeats,
   leaveActiveMatchToLobby,
   mapSessionToLobbyProps,
+  resolveActiveGameView,
   useGameRoomSession,
 } from '../shared';
 import { LoToLobbyPanel } from './_internal/LoToLobbyPanel';
@@ -178,12 +179,17 @@ export default function LoToGameApp({
     return () => window.clearTimeout(timer);
   }, [offlineState, dispatchOffline]);
 
-  const activeView = useMemo<LoToPlayerView | null>(() => {
-    if (session.roomLive && session.view) return session.view;
-    return offlineState
-      ? loToGameDefinition.projectStateForPlayer(offlineState, LO_TO_LOCAL_ID)
-      : null;
-  }, [session.roomLive, session.view, offlineState]);
+  const activeView = useMemo<LoToPlayerView | null>(
+    () =>
+      resolveActiveGameView(
+        session.roomLive,
+        session.view,
+        offlineState,
+        loToGameDefinition.projectStateForPlayer,
+        LO_TO_LOCAL_ID,
+      ),
+    [session.roomLive, session.view, offlineState],
+  );
 
   const dispatchActive = useCallback(
     (cmd: LoToCommand) => {

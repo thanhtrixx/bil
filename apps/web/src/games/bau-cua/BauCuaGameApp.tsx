@@ -14,7 +14,9 @@ import { loadUserPreferences } from '../../store/preferencesManager';
 import {
   applyOfflineCommandWithRef,
   buildOfflineMatchSeats,
+  leaveActiveMatchToLobby,
   mapSessionToLobbyProps,
+  resolveActiveGameView,
   useGameRoomSession,
 } from '../shared';
 import { BauCuaLobbyPanel } from './_internal/BauCuaLobbyPanel';
@@ -100,11 +102,13 @@ export default function BauCuaGameApp({
     return () => window.clearTimeout(handle);
   }, [offlineState, runOfflineCommand]);
 
-  const currentView = session.roomLive
-    ? session.view
-    : offlineState
-      ? bauCuaGameDefinition.projectStateForPlayer(offlineState, LOCAL_SEAT_ID)
-      : null;
+  const currentView = resolveActiveGameView(
+    session.roomLive,
+    session.view,
+    offlineState,
+    bauCuaGameDefinition.projectStateForPlayer,
+    LOCAL_SEAT_ID,
+  );
 
   const dispatchCommand = (command: BauCuaCommand) => {
     if (session.roomLive) session.sendCommand(command);
@@ -132,14 +136,7 @@ export default function BauCuaGameApp({
           if (session.roomLive) session.rematch();
           else if (lastSetup) launchOffline(lastSetup.count, lastSetup.cfg);
         }}
-        onBackToLobby={() => {
-          if (session.roomLive) session.leaveRoom();
-          else {
-            offlineStateRef.current = null;
-            setOfflineState(null);
-            session.clearError();
-          }
-        }}
+        onBackToLobby={() => leaveActiveMatchToLobby(session, offlineStateRef, setOfflineState)}
         onBackToPortal={onBackToPortal}
       />
     );

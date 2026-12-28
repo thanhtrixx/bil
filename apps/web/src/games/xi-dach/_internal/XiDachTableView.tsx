@@ -16,8 +16,7 @@ import {
   UI_COPY,
 } from '@bil/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { loadUserPreferences } from '../../../store/preferencesManager';
-import { GameTableHeader } from '../../shared';
+import { GameTableHeader, GameTableViewport, resolveTabletopQuality } from '../../shared';
 import { XiDachActionBar, type XiDachActionHandlers } from './XiDachActionBar';
 import { XiDachDealerZone, XiDachMyHandZone, XiDachRevealedStrip } from './XiDachHands';
 import {
@@ -118,23 +117,22 @@ function XiDachHeader({
 }) {
   const phase = getXiDachPhaseMeta(view.phase, t);
   return (
-    <div className="rounded-2xl border border-amber-300/25 bg-stone-950/60 px-2.5 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md sm:px-3">
-      <GameTableHeader
-        crest={<GameCrestArt kind="xi-dach" className="h-6 w-6" />}
-        title={t.xiDachTitle}
-        roundText={`${t.xiDachRoundLabel} ${view.round}/${view.maxRounds}`}
-        phaseLabel={view.phase !== 'GAME_OVER' ? phase.label : undefined}
-        phaseToneClass={phase.tone}
-        isSpectator={isSpectator}
-        spectatorLabel={t.unoSpectatorBadge}
-        backLobbyLabel={t.xiDachBackLobby}
-        backPortalLabel={t.backToPortal}
-        seatStripTestId="xi-dach-seat-strip"
-        seats={seats}
-        onBackToLobby={onBackToLobby}
-        onBackToPortal={onBackToPortal}
-      />
-    </div>
+    <GameTableHeader
+      framed
+      crest={<GameCrestArt kind="xi-dach" className="h-6 w-6" />}
+      title={t.xiDachTitle}
+      roundText={`${t.xiDachRoundLabel} ${view.round}/${view.maxRounds}`}
+      phaseLabel={view.phase !== 'GAME_OVER' ? phase.label : undefined}
+      phaseToneClass={phase.tone}
+      isSpectator={isSpectator}
+      spectatorLabel={t.unoSpectatorBadge}
+      backLobbyLabel={t.xiDachBackLobby}
+      backPortalLabel={t.backToPortal}
+      seatStripTestId="xi-dach-seat-strip"
+      seats={seats}
+      onBackToLobby={onBackToLobby}
+      onBackToPortal={onBackToPortal}
+    />
   );
 }
 
@@ -163,7 +161,7 @@ function useXiDachStageNonces(phase: XiDachPlayerView['phase']) {
 export function XiDachTableView(props: XiDachTableViewProps) {
   const { language, view, localPlayerId } = props;
   const t = UI_COPY[language];
-  const quality = useMemo(() => loadUserPreferences().quality ?? detectRecommendedQuality(), []);
+  const quality = useMemo(() => resolveTabletopQuality(detectRecommendedQuality), []);
   const meta = deriveXiDachTableMeta(view, localPlayerId);
   const [selectedChip, setSelectedChip] = useState<number>(XI_DACH_CHIP_AMOUNTS[1]);
   const { dealNonce, revealNonce } = useXiDachStageNonces(view.phase);
@@ -185,8 +183,9 @@ export function XiDachTableView(props: XiDachTableViewProps) {
   const mySpecialTone = meta.myEval?.rank === 'bust' ? 'rose' : 'gold';
 
   return (
-    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[#1b0606] text-amber-50">
-      <div className="absolute inset-0">
+    <GameTableViewport
+      bgClass="bg-[#1b0606]"
+      stage={
         <XiDachStage3D
           quality={quality}
           phase={view.phase}
@@ -196,89 +195,83 @@ export function XiDachTableView(props: XiDachTableViewProps) {
           revealNonce={revealNonce}
           paused={view.phase === 'GAME_OVER'}
         />
-      </div>
+      }
+      overlays={
+        <>
+          <ImpactCallout
+            text={mySpecialText}
+            triggerKey={`xd-${view.round}-${meta.myEval?.rank ?? 'none'}`}
+            tone={mySpecialTone}
+          />
 
-      <div className="pointer-events-none relative z-10 flex h-full w-full flex-col justify-between gap-1.5 p-2 sm:gap-2 sm:px-3.5 sm:py-2">
-        <div className="flex flex-col items-center gap-1.5">
-          <div className="pointer-events-auto w-full">
-            <XiDachHeader
-              t={t}
-              view={view}
-              isSpectator={props.isSpectator}
-              seats={buildXiDachSeatItems(view, localPlayerId, t)}
+          {view.phase === 'GAME_OVER' && (
+            <GameWinnerOverlay
+              theme="crimson"
+              title={t.xiDachWinnerTitle}
+              winnerName={meta.winners || t.xiDachTitle}
+              subtitle={`${t.xiDachRoundLabel} ${view.round}/${view.maxRounds}`}
+              leaderboard={buildXiDachLeaderboard(view, t)}
+              canRestart={!props.isOnline || props.isHost}
+              playAgainLabel={t.xiDachPlayAgain}
+              backToLobbyLabel={t.xiDachBackLobby}
+              playAgainTestId="xi-dach-play-again-btn"
+              onPlayAgain={props.onPlayAgain}
               onBackToLobby={props.onBackToLobby}
-              onBackToPortal={props.onBackToPortal}
-            />
-          </div>
-          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
-            <XiDachDealerZone t={t} view={view} localPlayerId={localPlayerId} />
-            {props.errorMessage && (
-              <div
-                role="alert"
-                className="rounded-xl border border-rose-300/60 bg-rose-950/85 px-3 py-1 text-xs font-bold text-rose-100 backdrop-blur-md"
-              >
-                {props.errorMessage}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="pointer-events-auto mx-auto flex w-full max-w-4xl flex-col gap-1.5">
-          {meta.showMyHand && meta.myEval && (
-            <XiDachMyHandZone
-              t={t}
-              cards={view.myHand}
-              evaluation={meta.myEval}
-              myBet={meta.myBet}
             />
           )}
-          {meta.isRevealed && <XiDachRevealedStrip view={view} t={t} />}
-          <div className="rounded-2xl backdrop-blur-md">
-            <XiDachActionBar
-              t={t}
-              phase={view.phase}
-              isSpectator={props.isSpectator}
-              isDealer={meta.isDealer}
-              isPendingBet={meta.isPendingBet}
-              isMyTurn={meta.isMyTurn}
-              selectedChip={selectedChip}
-              myBalance={meta.myBalance}
-              myBet={meta.myBet}
-              myEval={meta.myEval}
-              onSelectChip={setSelectedChip}
-              onPlaceBet={props.onPlaceBet}
-              onClearBets={props.onClearBets}
-              onLockBet={props.onLockBet}
-              onHit={props.onHit}
-              onStand={props.onStand}
-              onRevealAll={props.onRevealAll}
-              onNextRound={props.onNextRound}
-            />
-          </div>
+        </>
+      }
+    >
+      <div className="flex flex-col items-center gap-1.5">
+        <XiDachHeader
+          t={t}
+          view={view}
+          isSpectator={props.isSpectator}
+          seats={buildXiDachSeatItems(view, localPlayerId, t)}
+          onBackToLobby={props.onBackToLobby}
+          onBackToPortal={props.onBackToPortal}
+        />
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
+          <XiDachDealerZone t={t} view={view} localPlayerId={localPlayerId} />
+          {props.errorMessage && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-300/60 bg-rose-950/85 px-3 py-1 text-xs font-bold text-rose-100 backdrop-blur-md"
+            >
+              {props.errorMessage}
+            </div>
+          )}
         </div>
       </div>
 
-      <ImpactCallout
-        text={mySpecialText}
-        triggerKey={`xd-${view.round}-${meta.myEval?.rank ?? 'none'}`}
-        tone={mySpecialTone}
-      />
-
-      {view.phase === 'GAME_OVER' && (
-        <GameWinnerOverlay
-          theme="crimson"
-          title={t.xiDachWinnerTitle}
-          winnerName={meta.winners || t.xiDachTitle}
-          subtitle={`${t.xiDachRoundLabel} ${view.round}/${view.maxRounds}`}
-          leaderboard={buildXiDachLeaderboard(view, t)}
-          canRestart={!props.isOnline || props.isHost}
-          playAgainLabel={t.xiDachPlayAgain}
-          backToLobbyLabel={t.xiDachBackLobby}
-          playAgainTestId="xi-dach-play-again-btn"
-          onPlayAgain={props.onPlayAgain}
-          onBackToLobby={props.onBackToLobby}
-        />
-      )}
-    </div>
+      <div className="pointer-events-auto mx-auto flex w-full max-w-4xl flex-col gap-1.5">
+        {meta.showMyHand && meta.myEval && (
+          <XiDachMyHandZone t={t} cards={view.myHand} evaluation={meta.myEval} myBet={meta.myBet} />
+        )}
+        {meta.isRevealed && <XiDachRevealedStrip view={view} t={t} />}
+        <div className="rounded-2xl backdrop-blur-md">
+          <XiDachActionBar
+            t={t}
+            phase={view.phase}
+            isSpectator={props.isSpectator}
+            isDealer={meta.isDealer}
+            isPendingBet={meta.isPendingBet}
+            isMyTurn={meta.isMyTurn}
+            selectedChip={selectedChip}
+            myBalance={meta.myBalance}
+            myBet={meta.myBet}
+            myEval={meta.myEval}
+            onSelectChip={setSelectedChip}
+            onPlaceBet={props.onPlaceBet}
+            onClearBets={props.onClearBets}
+            onLockBet={props.onLockBet}
+            onHit={props.onHit}
+            onStand={props.onStand}
+            onRevealAll={props.onRevealAll}
+            onNextRound={props.onNextRound}
+          />
+        </div>
+      </div>
+    </GameTableViewport>
   );
 }

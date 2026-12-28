@@ -59,6 +59,7 @@ export interface GameTableHeaderProps {
   backPortalLabel: string;
   seatStripTestId: string;
   seats: readonly SeatStripItem[];
+  framed?: boolean;
   onBackToLobby: () => void;
   onBackToPortal?: () => void;
 }
@@ -78,10 +79,11 @@ export function GameTableHeader({
   backPortalLabel,
   seatStripTestId,
   seats,
+  framed = false,
   onBackToLobby,
   onBackToPortal,
 }: GameTableHeaderProps) {
-  return (
+  const header = (
     <header className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -134,5 +136,39 @@ export function GameTableHeader({
         <PlayerSeatStrip seats={seats} />
       </div>
     </header>
+  );
+  if (!framed) return header;
+  return (
+    <div className="pointer-events-auto w-full rounded-2xl border border-amber-300/25 bg-stone-950/60 px-2.5 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md sm:px-3">
+      {header}
+    </div>
+  );
+}
+
+/** Full-viewport tabletop shell layering a 3D stage, pointer-safe HUD column, and overlays. */
+export function GameTableViewport({
+  bgClass,
+  stage,
+  shaking = false,
+  children,
+  overlays,
+}: {
+  bgClass: string;
+  stage: ReactNode;
+  shaking?: boolean;
+  children: ReactNode;
+  overlays?: ReactNode;
+}) {
+  const shakeClass = shaking ? ' animate-screen-shake' : '';
+  return (
+    <div className={`relative flex h-dvh w-full flex-col overflow-hidden text-amber-50 ${bgClass}`}>
+      <div className="absolute inset-0">{stage}</div>
+      <div
+        className={`pointer-events-none relative z-10 flex h-full w-full flex-col justify-between gap-1.5 p-2 sm:gap-2 sm:px-3.5 sm:py-2${shakeClass}`}
+      >
+        {children}
+      </div>
+      {overlays}
+    </div>
   );
 }

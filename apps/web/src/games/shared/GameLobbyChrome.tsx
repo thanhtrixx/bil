@@ -4,12 +4,6 @@ import { GameButton, UI_COPY } from '@bil/ui';
 import type { ReactNode } from 'react';
 import type { UseGameRoomSessionResult } from './useGameRoomSession';
 
-/** Check whether the given player ID currently occupies the host seat in a room snapshot. */
-export function isRoomSeatHost(room: GenericRoomSnapshot | null, playerId: string | null): boolean {
-  if (!room || !playerId) return false;
-  return room.seats.some((seat) => seat.playerId === playerId && seat.isHost);
-}
-
 /** Shared online room props passed from a game app shell to its lobby panel. */
 interface SharedLobbyRoomProps<TConfig> {
   onlineRoom: GenericRoomSnapshot | null;
@@ -101,6 +95,97 @@ export function GameLobbyHeader({
   );
 }
 
+/** Segmented offline/online mode toggle button bar shared across mini-game lobbies. */
+export function LobbyModeSwitch({
+  activeMode,
+  offlineLabel,
+  onlineLabel,
+  onSelect,
+  onUiSound,
+  onlineActiveClass,
+}: {
+  activeMode: 'offline' | 'online';
+  offlineLabel: string;
+  onlineLabel: string;
+  onSelect: (mode: 'offline' | 'online') => void;
+  onUiSound?: () => void;
+  onlineActiveClass?: string;
+}) {
+  const defaultActive = 'bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 shadow';
+  const tabs = [
+    { id: 'offline' as const, label: offlineLabel, activeClass: defaultActive },
+    { id: 'online' as const, label: onlineLabel, activeClass: onlineActiveClass ?? defaultActive },
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-amber-300/25 bg-stone-950/60 p-1 sm:inline-grid sm:w-fit">
+      {tabs.map((tab) => {
+        const isActive = activeMode === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            aria-pressed={isActive}
+            onClick={() => {
+              onUiSound?.();
+              onSelect(tab.id);
+            }}
+            className={`cursor-pointer rounded-xl px-4 py-1.5 text-xs font-extrabold transition ${
+              isActive ? tab.activeClass : 'text-amber-100/80 hover:text-amber-50'
+            }`}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Labeled row of selectable numeric preset pills shared across mini-game lobbies. */
+export function LobbyPillGroup({
+  label,
+  options,
+  selected,
+  disabled = false,
+  formatOption,
+  onSelect,
+}: {
+  label: string;
+  options: readonly number[];
+  selected: number;
+  disabled?: boolean;
+  formatOption?: (value: number) => string;
+  onSelect: (value: number) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300/20 bg-stone-950/55 px-4 py-3">
+      <span className="text-xs font-extrabold tracking-wider text-amber-200/90 uppercase">
+        {label}
+      </span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {options.map((value) => {
+          const isActive = value === selected;
+          const activeClass = isActive
+            ? 'border-amber-100 bg-gradient-to-b from-amber-300 to-amber-500 text-stone-950 shadow'
+            : 'border-amber-300/25 bg-stone-950/60 text-amber-100/85 hover:border-amber-200/60';
+          return (
+            <button
+              key={value}
+              type="button"
+              disabled={disabled}
+              aria-pressed={isActive}
+              onClick={() => onSelect(value)}
+              className={`cursor-pointer rounded-xl border px-3 py-1 text-xs font-black tabular-nums transition disabled:cursor-not-allowed disabled:opacity-45 ${activeClass}`}
+            >
+              {formatOption ? formatOption(value) : value}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** Reusable Create Room + 6-character Join Room bar for 2D game online lobby tabs. */
 function OnlineCreateJoinRow({
   language,
@@ -130,7 +215,7 @@ function OnlineCreateJoinRow({
         data-testid={createTestId}
         onClick={onCreate}
       >
-        {t.onlineCreateRoom}
+        {isBusy ? t.onlineConnecting : t.onlineCreateRoom}
       </GameButton>
       <div className="flex gap-2">
         <input

@@ -6,6 +6,8 @@ import { useState } from 'react';
 import {
   GameLobbyHeader,
   isRoomSeatHost,
+  LobbyModeSwitch,
+  LobbyPillGroup,
   OnlineLobbyTabBody,
   OnlineWaitingRoom,
 } from '../../shared';
@@ -44,50 +46,6 @@ function readBauCuaConfig(raw: unknown): BauCuaGameConfig {
   };
 }
 
-function BauCuaPresetPillRow({
-  label,
-  options,
-  selected,
-  disabled,
-  formatOption,
-  onPick,
-}: {
-  label: string;
-  options: readonly number[];
-  selected: number;
-  disabled?: boolean;
-  formatOption?: (value: number) => string;
-  onPick: (value: number) => void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300/20 bg-red-950/55 px-4 py-3">
-      <span className="text-xs font-extrabold uppercase tracking-wider text-amber-200/90">
-        {label}
-      </span>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {options.map((value) => {
-          const isActive = value === selected;
-          const activeClass = isActive
-            ? 'border-amber-100 bg-gradient-to-b from-amber-300 to-amber-500 text-red-950 shadow'
-            : 'border-amber-300/25 bg-stone-950/55 text-amber-100/85 hover:border-amber-200/60';
-          return (
-            <button
-              key={value}
-              type="button"
-              disabled={disabled}
-              aria-pressed={isActive}
-              onClick={() => onPick(value)}
-              className={`cursor-pointer rounded-xl border px-3 py-1 text-xs font-black tabular-nums transition disabled:cursor-not-allowed disabled:opacity-50 ${activeClass}`}
-            >
-              {formatOption ? formatOption(value) : value}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 function BauCuaConfigFields({
   language,
   config,
@@ -102,56 +60,21 @@ function BauCuaConfigFields({
   const t = UI_COPY[language];
   return (
     <div className="space-y-2.5">
-      <BauCuaPresetPillRow
+      <LobbyPillGroup
         label={t.bauCuaStartingChips}
         options={BAU_CUA_STARTING_CHIPS}
         selected={config.startingChips}
         disabled={disabled}
         formatOption={(chips) => `${chips} ${t.bauCuaChipsUnit}`}
-        onPick={(startingChips) => onChange({ ...config, startingChips })}
+        onSelect={(startingChips) => onChange({ ...config, startingChips })}
       />
-      <BauCuaPresetPillRow
+      <LobbyPillGroup
         label={t.bauCuaMaxRounds}
         options={BAU_CUA_MAX_ROUNDS}
         selected={config.maxRounds}
         disabled={disabled}
-        onPick={(maxRounds) => onChange({ ...config, maxRounds })}
+        onSelect={(maxRounds) => onChange({ ...config, maxRounds })}
       />
-    </div>
-  );
-}
-
-function BauCuaLobbyModeSwitch({
-  activeTab,
-  offlineLabel,
-  onlineLabel,
-  onSwitch,
-}: {
-  activeTab: 'offline' | 'online';
-  offlineLabel: string;
-  onlineLabel: string;
-  onSwitch: (tab: 'offline' | 'online') => void;
-}) {
-  const pillClass = (isActive: boolean) =>
-    isActive ? 'bg-amber-400 text-red-950 shadow' : 'text-amber-100/80 hover:text-amber-50';
-  return (
-    <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-amber-300/30 bg-stone-950/60 p-1 sm:inline-grid sm:w-fit">
-      <button
-        type="button"
-        aria-pressed={activeTab === 'offline'}
-        onClick={() => onSwitch('offline')}
-        className={`cursor-pointer rounded-xl px-4 py-1.5 text-xs font-extrabold transition ${pillClass(activeTab === 'offline')}`}
-      >
-        {offlineLabel}
-      </button>
-      <button
-        type="button"
-        aria-pressed={activeTab === 'online'}
-        onClick={() => onSwitch('online')}
-        className={`cursor-pointer rounded-xl px-4 py-1.5 text-xs font-extrabold transition ${pillClass(activeTab === 'online')}`}
-      >
-        {onlineLabel}
-      </button>
     </div>
   );
 }
@@ -203,23 +126,21 @@ export function BauCuaLobbyPanel(props: BauCuaLobbyPanelProps) {
           </OnlineWaitingRoom>
         ) : (
           <>
-            <BauCuaLobbyModeSwitch
-              activeTab={activeTab}
+            <LobbyModeSwitch
+              activeMode={activeTab}
               offlineLabel={t.unoModeOffline}
               onlineLabel={t.unoModeOnline}
-              onSwitch={(tab) => {
-                props.onUiSound?.();
-                setActiveTab(tab);
-              }}
+              onUiSound={props.onUiSound}
+              onSelect={setActiveTab}
             />
 
             {activeTab === 'offline' ? (
               <div className="space-y-4">
-                <BauCuaPresetPillRow
+                <LobbyPillGroup
                   label={t.unoPlayerCountLabel}
                   options={BAU_CUA_PLAYER_COUNTS}
                   selected={playerCount}
-                  onPick={setPlayerCount}
+                  onSelect={setPlayerCount}
                 />
                 <BauCuaConfigFields
                   language={props.language}

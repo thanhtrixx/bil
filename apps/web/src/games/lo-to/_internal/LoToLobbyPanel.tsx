@@ -3,7 +3,12 @@ import type { LoToGameConfig } from '@bil/game-lo-to';
 import type { BotPersonality, RoomConnectionStatus } from '@bil/shared';
 import { GameButton, GameCrestArt, GameIcon, GameSwitch, TableBackdrop, UI_COPY } from '@bil/ui';
 import { useState } from 'react';
-import { OnlineWaitingRoom } from '../../shared';
+import {
+  isRoomSeatHost,
+  LobbyModeSwitch,
+  OnlineLobbyTabBody,
+  OnlineWaitingRoom,
+} from '../../shared';
 import { parseLoToConfig } from './loToView';
 
 type LobbyLang = 'vi' | 'en';
@@ -122,6 +127,7 @@ function LoToOnlineEntry({
   initialRoomCode,
   config,
   connectionStatus,
+  onlineError,
   onChangeConfig,
   onCreate,
   onJoin,
@@ -130,6 +136,7 @@ function LoToOnlineEntry({
   initialRoomCode?: string;
   config: LoToGameConfig;
   connectionStatus: RoomConnectionStatus;
+  onlineError: string | null;
   onChangeConfig: (next: LoToGameConfig) => void;
   onCreate: () => void;
   onJoin: (code: string) => void;
@@ -139,44 +146,23 @@ function LoToOnlineEntry({
   const busy = connectionStatus === 'connecting';
 
   return (
-    <div className="space-y-4">
+    <OnlineLobbyTabBody
+      language={language}
+      errorMessage={onlineError}
+      roomCode={joinCode}
+      isBusy={busy}
+      createTestId="lo-to-create-room-btn"
+      onRoomCodeChange={setJoinCode}
+      onCreate={onCreate}
+      onJoin={onJoin}
+    >
       <GameSwitch
         label={t.loToAutoMark}
         checked={config.autoMark}
         onChange={(autoMark) => onChangeConfig({ autoMark })}
         className="border-amber-300/25 bg-red-950/60"
       />
-
-      <GameButton
-        variant="gold"
-        size="lg"
-        disabled={busy}
-        data-testid="lo-to-create-room-btn"
-        onClick={onCreate}
-        className="w-full"
-      >
-        {busy ? t.onlineConnecting : t.onlineCreateRoom}
-      </GameButton>
-
-      <div className="flex items-center gap-2">
-        <input
-          type="text"
-          maxLength={6}
-          value={joinCode}
-          onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-          placeholder={t.onlineRoomCodePlaceholder}
-          className="min-w-0 flex-1 rounded-xl border border-amber-300/35 bg-stone-950/75 px-3.5 py-2.5 font-mono text-sm font-bold tracking-widest text-amber-100 uppercase placeholder:text-amber-200/40 focus:border-yellow-300 focus:outline-none"
-        />
-        <GameButton
-          variant="emerald"
-          size="md"
-          disabled={busy || joinCode.trim().length !== 6}
-          onClick={() => onJoin(joinCode.trim().toUpperCase())}
-        >
-          {t.onlineJoinRoom}
-        </GameButton>
-      </div>
-    </div>
+    </OnlineLobbyTabBody>
   );
 }
 
@@ -197,10 +183,7 @@ function LoToLobbyBody({
 }) {
   const t = UI_COPY[props.language];
   if (props.onlineRoom) {
-    const isHost = Boolean(
-      props.onlinePlayerId &&
-        props.onlineRoom.seats.some((s) => s.playerId === props.onlinePlayerId && s.isHost),
-    );
+    const isHost = isRoomSeatHost(props.onlineRoom, props.onlinePlayerId);
     const roomConfig = parseLoToConfig(props.onlineRoom.gameConfig);
     return (
       <OnlineWaitingRoom
@@ -244,6 +227,7 @@ function LoToLobbyBody({
       initialRoomCode={props.initialRoomCode}
       config={config}
       connectionStatus={props.connectionStatus}
+      onlineError={props.onlineError}
       onChangeConfig={onChangeConfig}
       onCreate={() => props.onCreateOnlineRoom(config)}
       onJoin={props.onJoinOnlineRoom}
@@ -260,11 +244,6 @@ export function LoToLobbyPanel(props: LoToLobbyPanelProps) {
   );
   const [playerCount, setPlayerCount] = useState<number>(4);
   const [config, setConfig] = useState<LoToGameConfig>({ autoMark: true });
-
-  const switchMode = (next: LobbyMode) => {
-    onUiSound?.();
-    setMode(next);
-  };
 
   return (
     <TableBackdrop theme="crimson" className="items-center justify-center p-4 text-amber-50 sm:p-6">
@@ -297,33 +276,19 @@ export function LoToLobbyPanel(props: LoToLobbyPanelProps) {
         </header>
 
         {!onlineRoom && (
-          <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl border border-amber-300/20 bg-stone-950/60 p-1">
-            <button
-              type="button"
-              onClick={() => switchMode('offline')}
-              className={`cursor-pointer rounded-xl py-2 text-xs font-black transition ${
-                mode === 'offline'
-                  ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-red-950 shadow'
-                  : 'text-amber-100/75 hover:text-amber-50'
-              }`}
-            >
-              {t.loToModeOffline}
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMode('online')}
-              className={`cursor-pointer rounded-xl py-2 text-xs font-black transition ${
-                mode === 'online'
-                  ? 'bg-gradient-to-r from-emerald-400 to-teal-500 text-emerald-950 shadow'
-                  : 'text-amber-100/75 hover:text-amber-50'
-              }`}
-            >
-              {t.loToModeOnline}
-            </button>
+          <div className="mb-4">
+            <LobbyModeSwitch
+              activeMode={mode}
+              offlineLabel={t.loToModeOffline}
+              onlineLabel={t.loToModeOnline}
+              onlineActiveClass="bg-gradient-to-r from-emerald-400 to-teal-500 text-emerald-950 shadow"
+              onUiSound={onUiSound}
+              onSelect={setMode}
+            />
           </div>
         )}
 
-        {onlineError && (
+        {onlineError && (onlineRoom || mode === 'offline') && (
           <div
             role="alert"
             className="mb-4 rounded-xl border border-rose-300/50 bg-rose-950/80 px-3.5 py-2 text-xs font-bold text-rose-100"

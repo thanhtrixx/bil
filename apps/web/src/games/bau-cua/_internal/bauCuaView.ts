@@ -5,8 +5,8 @@ import type {
   BauCuaPlayerView,
 } from '@bil/game-bau-cua';
 import { type ChipBet, sumChipBets } from '@bil/game-core';
-import { toTokenKind } from '@bil/shared';
 import type { GameWinnerLeaderboardEntry, SeatStripItem, UI_COPY } from '@bil/ui';
+import { buildBaseSeatStripItem } from '../../shared';
 
 /** Supported UI languages for Bầu Cua Tôm Cá views. */
 export type BauCuaLanguage = 'vi' | 'en';
@@ -204,14 +204,12 @@ export function buildBauCuaSeatItems(ctx: BauCuaSeatContext): SeatStripItem[] {
         ? view.pendingPlayerIds.includes(player.id)
         : view.winnerIds.includes(player.id);
     return {
-      id: player.id,
-      name: player.name,
-      avatar: toTokenKind(player.avatar),
-      color: player.color,
-      isActive,
-      isLocal: player.id === localPlayerId,
-      isBot: player.isBot,
-      badgeText: `${balance} ${t.bauCuaChipsUnit}`,
+      ...buildBaseSeatStripItem(
+        player,
+        isActive ? player.id : null,
+        localPlayerId,
+        `${balance} ${t.bauCuaChipsUnit}`,
+      ),
       alertText: resolveSeatAlertText(player.id, ctx),
     };
   });

@@ -17,6 +17,7 @@ import {
   type GameJuiceMap,
   leaveActiveMatchToLobby,
   mapSessionToLobbyProps,
+  resolveActiveGameView,
   useGameJuice,
   useGameRoomSession,
 } from '../shared';
@@ -120,11 +121,17 @@ export default function UnoGameApp({
     return () => window.clearTimeout(timer);
   }, [offlineState, dispatchOfflineCommand]);
 
-  const activeView: UnoPlayerView | null = useMemo(() => {
-    if (session.roomLive && session.view) return session.view;
-    if (offlineState) return unoGameDefinition.projectStateForPlayer(offlineState, LOCAL_HUMAN_ID);
-    return null;
-  }, [session.roomLive, session.view, offlineState]);
+  const activeView: UnoPlayerView | null = useMemo(
+    () =>
+      resolveActiveGameView(
+        session.roomLive,
+        session.view,
+        offlineState,
+        unoGameDefinition.projectStateForPlayer,
+        LOCAL_HUMAN_ID,
+      ),
+    [session.roomLive, session.view, offlineState],
+  );
 
   const dispatchActive = useCallback(
     (cmd: UnoCommand) => {

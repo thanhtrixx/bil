@@ -1,12 +1,15 @@
+export { CardHandDock } from './CardHandDock';
 export {
   GameLobbyHeader,
-  isRoomSeatHost,
+  LobbyModeSwitch,
+  LobbyPillGroup,
   mapSessionToLobbyProps,
   OnlineLobbyTabBody,
 } from './GameLobbyChrome';
 export {
   buildBaseSeatStripItem,
   GameTableHeader,
+  GameTableViewport,
   resolveTabletopQuality,
   useIsCompactViewport,
 } from './GameTableHeader';
@@ -17,11 +20,14 @@ export {
   type ActiveJuiceCallout,
   type GameJuiceMap,
   resolveCalloutProps,
+  resolveJuiceEvent,
   useGameJuice,
 } from './useGameJuice';
 export {
   applyOfflineCommandWithRef,
   buildOfflineMatchSeats,
+  isRoomSeatHost,
   leaveActiveMatchToLobby,
+  resolveActiveGameView,
   useGameRoomSession,
 } from './useGameRoomSession';

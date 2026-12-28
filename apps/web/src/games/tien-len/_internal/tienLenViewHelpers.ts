@@ -7,9 +7,8 @@ import {
   type TienLenComboKind,
   type TienLenPlayerView,
 } from '@bil/game-tien-len';
-import { toTokenKind } from '@bil/shared';
 import { type GameWinnerLeaderboardEntry, type SeatStripItem, UI_COPY } from '@bil/ui';
-import { toPlayingCardProps } from '../../shared';
+import { buildBaseSeatStripItem, toPlayingCardProps } from '../../shared';
 
 /** Supported UI languages for the Tiến Lên Miền Nam client. */
 export type TienLenLanguage = 'vi' | 'en';
@@ -86,16 +85,13 @@ export function buildTienLenSeatItems(
   return view.players.map((player) => {
     const count = view.handCounts[player.id] ?? 0;
     const isPassed = passed.has(player.id);
-    const isActive = view.activePlayerId === player.id;
     return {
-      id: player.id,
-      name: player.name,
-      avatar: toTokenKind(player.avatar),
-      color: player.color,
-      isActive,
-      isLocal: player.id === localPlayerId,
-      isBot: player.isBot,
-      badgeText: `${count} ${t.tienLenCardsUnit}`,
+      ...buildBaseSeatStripItem(
+        player,
+        view.activePlayerId,
+        localPlayerId,
+        `${count} ${t.tienLenCardsUnit}`,
+      ),
       alertText: isPassed ? t.tienLenPassedBadge : undefined,
     };
   });

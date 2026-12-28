@@ -6,6 +6,8 @@ import { useState } from 'react';
 import {
   GameLobbyHeader,
   isRoomSeatHost,
+  LobbyModeSwitch,
+  LobbyPillGroup,
   OnlineLobbyTabBody,
   OnlineWaitingRoom,
 } from '../../shared';
@@ -59,32 +61,14 @@ function UnoRulesConfigFields({
 }) {
   const t = UI_COPY[language];
   return (
-    <div className="space-y-3 rounded-2xl border border-amber-200/18 bg-stone-900/70 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-extrabold uppercase tracking-wider text-amber-200/90">
-          {t.unoHandSizeLabel}
-        </span>
-        <div className="flex items-center gap-1.5">
-          {HAND_SIZES.map((size) => {
-            const active = config.handSize === size;
-            return (
-              <button
-                key={size}
-                type="button"
-                disabled={disabled}
-                onClick={() => onChange({ ...config, handSize: size })}
-                className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-black transition ${
-                  active
-                    ? 'border-amber-200 bg-amber-400 text-amber-950'
-                    : 'border-amber-200/20 bg-stone-950/60 text-amber-100/80 hover:border-amber-300/60'
-                }`}
-              >
-                {size}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+    <div className="space-y-3">
+      <LobbyPillGroup
+        label={t.unoHandSizeLabel}
+        options={HAND_SIZES}
+        selected={config.handSize}
+        disabled={disabled}
+        onSelect={(handSize) => onChange({ ...config, handSize })}
+      />
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <GameSwitch
@@ -156,49 +140,22 @@ export function UnoLobbyPanel(props: UnoLobbyPanelProps) {
           </OnlineWaitingRoom>
         ) : (
           <>
-            <div className="inline-flex rounded-xl border border-amber-200/20 bg-stone-900 p-1">
-              {(['offline', 'online'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => {
-                    props.onUiSound?.();
-                    setMode(tab);
-                  }}
-                  className={`cursor-pointer rounded-lg px-4 py-1.5 text-xs font-extrabold transition ${
-                    mode === tab
-                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 shadow'
-                      : 'text-amber-100/75 hover:text-amber-50'
-                  }`}
-                >
-                  {tab === 'offline' ? t.unoModeOffline : t.unoModeOnline}
-                </button>
-              ))}
-            </div>
+            <LobbyModeSwitch
+              activeMode={mode}
+              offlineLabel={t.unoModeOffline}
+              onlineLabel={t.unoModeOnline}
+              onUiSound={props.onUiSound}
+              onSelect={setMode}
+            />
 
             {mode === 'offline' ? (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200/18 bg-stone-900/70 p-4">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-amber-200/90">
-                    {t.unoPlayerCountLabel}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {PLAYER_COUNTS.map((count) => (
-                      <button
-                        key={count}
-                        type="button"
-                        onClick={() => setPlayerCount(count)}
-                        className={`cursor-pointer rounded-lg border px-3 py-1 text-xs font-black transition ${
-                          playerCount === count
-                            ? 'border-amber-200 bg-amber-400 text-amber-950'
-                            : 'border-amber-200/20 bg-stone-950/60 text-amber-100/80 hover:border-amber-300/60'
-                        }`}
-                      >
-                        {count}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <LobbyPillGroup
+                  label={t.unoPlayerCountLabel}
+                  options={PLAYER_COUNTS}
+                  selected={playerCount}
+                  onSelect={setPlayerCount}
+                />
 
                 <UnoRulesConfigFields
                   language={props.language}
