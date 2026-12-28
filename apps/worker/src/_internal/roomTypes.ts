@@ -21,9 +21,12 @@ export const AFK_TAKEOVER_THRESHOLD = 2;
 export const IDLE_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 /** Number of routine in-game commands buffered between forced SQLite checkpoints. */
 export const SQLITE_CHECKPOINT_INTERVAL = 8;
+/** Current persisted RoomInternalState schema version (distinct from sync revision `version`). */
+export const ROOM_SCHEMA_VERSION = 1;
 
 /** Authoritative persisted generic room state stored in SQLite. */
 export interface RoomInternalState {
+  schemaVersion?: number;
   roomCode: string;
   gameId: string;
   status: RoomStatus;
@@ -36,6 +39,25 @@ export interface RoomInternalState {
   timerExtendedThisTurn: boolean;
   version: number;
   lastActivityMs: number;
+}
+
+/** Migrate a persisted SQLite room payload forward to ROOM_SCHEMA_VERSION without breaking newer rollbacks. */
+export function migrateRoomState(raw: unknown): { room: RoomInternalState; migrated: boolean } {
+  if (!isPlainObject(raw)) {
+    throw new Error('Invalid persisted room state payload.');
+  }
+  const current = typeof raw.schemaVersion === 'number' ? raw.schemaVersion : 0;
+  if (current >= ROOM_SCHEMA_VERSION) {
+    return { room: raw as unknown as RoomInternalState, migrated: false };
+  }
+  // v0 (legacy pre-schemaVersion rooms) -> v1: attach schemaVersion while preserving sync revision `version`.
+  return {
+    room: {
+      ...(raw as unknown as RoomInternalState),
+      schemaVersion: ROOM_SCHEMA_VERSION,
+    },
+    migrated: true,
+  };
 }
 
 /** Discriminated result returned by room state transition helpers. */

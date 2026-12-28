@@ -143,15 +143,15 @@
 - `export function importSaveJson(rawText: string): { ok: true; state: GameState } | { ok: false; error: string }` (L123) — Parse and Zod-validate a raw JSON save string into a GameState, returning a discriminated result.
 
 ## `apps/worker/src/GameRoomDO.ts` *(internal to `apps/worker`)*
-- `export class GameRoomDO extends DurableObject<Env>` (L52) — Authoritative multi-game multiplayer room Durable Object with SQLite checkpointing and hibernation.
-  - `constructor(ctx: DurableObjectState, env: Env, registry: GameRegistry = DEFAULT_GAME_REGISTRY)` (L59) — Restore persisted room state from Durable Object SQLite storage before handling requests.
-  - `async createRoom(roomCode: string, options: GenericCreateRoomBody): Promise<CreateRoomResult>` (L76) — Initialize a new room via Worker RPC and persist it to SQLite.
-  - `async getPreview(): Promise<GenericRoomPreview | null>` (L97) — Return a public room preview via Worker RPC, or null if the room does not exist.
-  - `async fetch(request: Request): Promise<Response>` (L103) — Handle WebSocket upgrade requests using the WebSocket Hibernation API.
-  - `async webSocketMessage(ws: WebSocket, rawMessage: string | ArrayBuffer): Promise<void>` (L120) — Process incoming hibernatable WebSocket messages validated against GenericClientWsMessageSchema.
-  - `async webSocketClose(ws: WebSocket): Promise<void>` (L134) — Handle seat disconnect or spectator departure when a WebSocket closes.
-  - `async webSocketError(ws: WebSocket): Promise<void>` (L139) — Handle seat disconnect or spectator departure when a WebSocket errors.
-  - `async alarm(): Promise<void>` (L144) — Execute bot turns, multi-actor human timeouts, AFK takeover, and 2-hour idle cleanup.
+- `export class GameRoomDO extends DurableObject<Env>` (L53) — Authoritative multi-game multiplayer room Durable Object with SQLite checkpointing and hibernation.
+  - `constructor(ctx: DurableObjectState, env: Env, registry: GameRegistry = DEFAULT_GAME_REGISTRY)` (L60) — Restore persisted room state from Durable Object SQLite storage before handling requests.
+  - `async createRoom(roomCode: string, options: GenericCreateRoomBody): Promise<CreateRoomResult>` (L81) — Initialize a new room via Worker RPC and persist it to SQLite.
+  - `async getPreview(): Promise<GenericRoomPreview | null>` (L102) — Return a public room preview via Worker RPC, or null if the room does not exist.
+  - `async fetch(request: Request): Promise<Response>` (L108) — Handle WebSocket upgrade requests using the WebSocket Hibernation API.
+  - `async webSocketMessage(ws: WebSocket, rawMessage: string | ArrayBuffer): Promise<void>` (L125) — Process incoming hibernatable WebSocket messages validated against GenericClientWsMessageSchema.
+  - `async webSocketClose(ws: WebSocket): Promise<void>` (L139) — Handle seat disconnect or spectator departure when a WebSocket closes.
+  - `async webSocketError(ws: WebSocket): Promise<void>` (L144) — Handle seat disconnect or spectator departure when a WebSocket errors.
+  - `async alarm(): Promise<void>` (L149) — Execute bot turns, multi-actor human timeouts, AFK takeover, and 2-hour idle cleanup.
 
 ## `packages/audio/src/soundEngine.ts` *(public: `@bil/audio`)*
 - `export type SoundEffectId = | 'diceRoll' | 'doublesChime' | 'tokenHop' | 'buyProperty' | 'cashGain' | 'ca...` (L8) — Identifier for procedural Web Audio sound effects synthesized by soundEngine.

@@ -105,6 +105,19 @@ async function handleRoomWebSocket(request: Request, code: string, env: Env): Pr
   return stub.fetch(request);
 }
 
+function handleHealth(env: Env): Response {
+  return jsonResponse(
+    {
+      ok: true,
+      service: 'bil-multiplayer',
+      env: env.APP_ENV || 'unknown',
+      version: env.APP_VERSION || '0.0.0',
+      commitSha: env.COMMIT_SHA || 'local',
+    },
+    200,
+  );
+}
+
 /** Cloudflare Worker HTTP & WebSocket entrypoint for BIL multiplayer rooms. */
 const worker: ExportedHandler<Env> = {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -116,7 +129,7 @@ const worker: ExportedHandler<Env> = {
     const path = url.pathname;
 
     if (request.method === 'GET' && path === '/api/health') {
-      return jsonResponse({ ok: true, service: 'bil-multiplayer' }, 200);
+      return handleHealth(env);
     }
     if (request.method === 'POST' && path === '/api/rooms') {
       return handleCreateRoom(request, env);
