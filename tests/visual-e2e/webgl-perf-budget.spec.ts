@@ -4,6 +4,8 @@ test.describe('WebGL Performance Budget & GPU Leak Gate', () => {
   test('enforces drawCalls <= 90, triangles <= 160k, 0 WebGL errors, and bounded GPU memory across map switches', async ({
     page,
   }) => {
+    // 9 quality×scenario renders plus 6 map switches run on software SwiftShader in CI.
+    test.setTimeout(90_000);
     const errors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text());
